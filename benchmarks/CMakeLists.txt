@@ -1,0 +1,5 @@
+add_executable(cyclemeter_instrument_benchmark instrument_benchmark.cpp)
+target_link_libraries(cyclemeter_instrument_benchmark PRIVATE cyclemeter::cyclemeter)
+# The benchmark also times the internal histogram on its own.
+target_include_directories(cyclemeter_instrument_benchmark PRIVATE ${PROJECT_SOURCE_DIR}/src)
+cyclemeter_enable_warnings(cyclemeter_instrument_benchmark)

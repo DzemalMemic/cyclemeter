@@ -1,0 +1,237 @@
+#include <cyclemeter/report.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <iomanip>
+#include <ostream>
+#include <string>
+
+namespace cyclemeter
+{
+namespace
+{
+constexpr int kLabelWidth = 24;
+constexpr int kValueWidth = 11;
+
+/// 1234567.25 with one decimal becomes "1,234,567.3".
+std::string grouped(double value, int decimals = 0)
+{
+    char digits[64];
+    std::snprintf(digits, sizeof(digits), "%.*f", decimals, value);
+    std::string text = digits;
+
+    const std::size_t decimal_point = text.find('.');
+    const std::size_t integer_end = decimal_point == std::string::npos ? text.size() : decimal_point;
+    for (std::size_t position = integer_end; position > 3; position -= 3)
+        text.insert(position - 3, ",");
+    return text;
+}
+
+std::string grouped(std::uint64_t value) { return grouped(static_cast<double>(value)); }
+
+/// "branch_misses" becomes "branch misses".
+std::string label_of(HardwareEvent event)
+{
+    std::string label(name_of(event));
+    std::replace(label.begin(), label.end(), '_', ' ');
+    return label;
+}
+
+const char* describe(CounterAccess access)
+{
+    switch (access)
+    {
+        case CounterAccess::user_space:
+            return "read in user space (RDPMC)";
+        case CounterAccess::system_call:
+            return "read with a system call";
+        case CounterAccess::unavailable:
+            break;
+    }
+    return "unavailable, latency only";
+}
+
+/// Which part of the thread's work the counters cover; nothing to say when there are no counters.
+const char* describe_counted_modes(const Environment& environment)
+{
+    if (environment.counter_access == CounterAccess::unavailable)
+        return "";
+    if (environment.kernel_mode_counted)
+        return ", user and kernel mode";
+    return environment.kernel_mode_requested ? ", user mode only (the kernel refused to count kernel mode)"
+                                             : ", user mode";
+}
+
+class Line
+{
+public:
+    Line(std::ostream& out, const std::string& label)
+        : m_out(out)
+    {
+        m_out << "    " << std::left << std::setw(kLabelWidth) << label << std::right;
+    }
+    ~Line() { m_out << '\n'; }
+
+    Line& field(const char* name, const std::string& value)
+    {
+        m_out << "  " << name << ' ' << std::setw(kValueWidth) << value;
+        return *this;
+    }
+
+    Line& note(const std::string& text)
+    {
+        m_out << "  " << text;
+        return *this;
+    }
+
+private:
+    std::ostream& m_out;
+};
+
+void write_distribution(std::ostream& out, const std::string& label, const DistributionSummary& summary)
+{
+    Line line(out, label);
+    if (summary.samples == 0)
+    {
+        line.note("not measured");
+        return;
+    }
+    line.field("min", grouped(summary.minimum))
+        .field("median", grouped(summary.median))
+        .field("p90", grouped(summary.p90))
+        .field("p99", grouped(summary.p99))
+        .field("max", grouped(summary.maximum))
+        .field("mean", grouped(summary.mean, 1));
+    if (summary.percentiles_exact)
+        line.note("(exact percentiles)");
+}
+
+/// What an event means next to another one, such as misses as a share of all branches; empty when the
+/// other event was not measured.
+std::string relation_to_other_events(const RegionReport& region, const EventSummary& summary)
+{
+    const auto share_of = [&](HardwareEvent whole, const char* whole_name) -> std::string
+    {
+        const double total = region.event(whole).mean;
+        return total > 0 ? grouped(100.0 * summary.range.mean / total, 2) + " % of " + whole_name : "";
+    };
+
+    switch (summary.event)
+    {
+        case HardwareEvent::instructions:
+            return region.cycles.mean > 0 ? grouped(summary.range.mean / region.cycles.mean, 2) + " per cycle"
+                                          : "";
+        case HardwareEvent::branch_misses:
+            return share_of(HardwareEvent::branches, "branches");
+        case HardwareEvent::cache_misses:
+            return share_of(HardwareEvent::cache_references, "cache references");
+        default:
+            return "";
+    }
+}
+
+void write_event(std::ostream& out, const RegionReport& region, const EventSummary& summary)
+{
+    Line line(out, label_of(summary.event));
+    if (summary.range.samples == 0)
+    {
+        line.note("not measured");
+        return;
+    }
+    line.field("min", grouped(summary.range.minimum))
+        .field("mean", grouped(summary.range.mean, 1))
+        .field("max", grouped(summary.range.maximum));
+
+    const std::string relation = relation_to_other_events(region, summary);
+    if (!relation.empty())
+        line.note(relation);
+}
+
+void write_environment(std::ostream& out, const Environment& environment)
+{
+    out << "cyclemeter report\n";
+    out << "    counters      " << describe(environment.counter_access) << describe_counted_modes(environment)
+        << '\n';
+    if (environment.measure_one_in > 1)
+    {
+        out << "    sampling      one execution in " << grouped(std::uint64_t{environment.measure_one_in})
+            << " is measured, chosen at random\n";
+    }
+    out << "    threads       " << grouped(environment.measured_threads) << " measured";
+    if (environment.threads_without_counters > 0)
+    {
+        out << ", " << grouped(environment.threads_without_counters)
+            << " of them without hardware counters (latency only)";
+    }
+    out << '\n';
+    out << "    timestamps    " << environment.timestamp_source;
+    if (environment.nanoseconds_per_tick != 1.0)
+        out << ", " << grouped(1000.0 / environment.nanoseconds_per_tick, 1) << " MHz";
+    if (!environment.invariant_timestamps)
+        out << " (not marked invariant by the processor)";
+    out << '\n';
+    // A cost of zero would read as a measurement, so name only the events that are being counted.
+    const auto is_chosen = [&](HardwareEvent event)
+    {
+        return std::find(environment.events.begin(), environment.events.end(), event) !=
+               environment.events.end();
+    };
+    out << "    compensated   " << grouped(environment.compensated_cost.latency_ns, 1) << " ns";
+    if (is_chosen(HardwareEvent::cycles))
+        out << ", " << grouped(environment.compensated_cost.cycles) << " cycles";
+    if (is_chosen(HardwareEvent::instructions))
+        out << ", " << grouped(environment.compensated_cost.instructions) << " instructions";
+    out << " per measurement\n";
+}
+
+void write_region(std::ostream& out, const RegionReport& region, bool interrupted_samples_discarded)
+{
+    out << '\n' << region.name << '\n';
+    {
+        Line samples(out, "samples");
+        samples.field("   ", grouped(region.latency_ns.samples));
+        if (region.interrupted_samples > 0)
+        {
+            samples.note("interrupted " + grouped(region.interrupted_samples) +
+                         (interrupted_samples_discarded ? " (not in the statistics)" : " (included)"));
+        }
+        if (region.skipped_executions > 0)
+            samples.note("skipped " + grouped(region.skipped_executions) + " (counted, not measured)");
+    }
+    if (region.counter_schedule_changes || region.instrument_disturbances || region.counter_read_failures ||
+        region.counter_coverage_gaps || region.invalid_timestamps)
+    {
+        Line(out, "sample quality")
+            .note("schedule changes " + grouped(region.counter_schedule_changes))
+            .note("instrument disturbances " + grouped(region.instrument_disturbances))
+            .note("counter read failures " + grouped(region.counter_read_failures))
+            .note("counter coverage gaps " + grouped(region.counter_coverage_gaps))
+            .note("invalid timestamps " + grouped(region.invalid_timestamps));
+    }
+    if (region.all_latency_ns.samples > region.latency_ns.samples)
+        write_distribution(out, "all measured latency ns", region.all_latency_ns);
+    if (region.latency_ns.samples == 0)
+        return;
+
+    write_distribution(out, "latency ns", region.latency_ns);
+    for (const EventSummary& summary : region.events)
+    {
+        if (summary.event == HardwareEvent::cycles)
+            write_distribution(out, "cycles", region.cycles);
+        else
+            write_event(out, region, summary);
+    }
+}
+}  // namespace
+
+void write_text_report(std::ostream& out, const Report& report)
+{
+    const std::ios_base::fmtflags flags = out.flags();
+
+    write_environment(out, report.environment);
+    for (const RegionReport& region : report.regions)
+        write_region(out, region, report.environment.interrupted_samples_discarded);
+
+    out.flags(flags);
+}
+}  // namespace cyclemeter

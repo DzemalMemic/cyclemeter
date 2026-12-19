@@ -1,0 +1,7 @@
+add_executable(cyclemeter_basic_usage basic_usage.cpp)
+target_link_libraries(cyclemeter_basic_usage PRIVATE cyclemeter::cyclemeter)
+cyclemeter_enable_warnings(cyclemeter_basic_usage)
+
+add_executable(cyclemeter_custom_events custom_events.cpp)
+target_link_libraries(cyclemeter_custom_events PRIVATE cyclemeter::cyclemeter)
+cyclemeter_enable_warnings(cyclemeter_custom_events)

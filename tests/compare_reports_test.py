@@ -1,0 +1,244 @@
+"""Tests of tools/compare_reports.py. Run with: python3 tests/compare_reports_test.py"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import pathlib
+import tempfile
+import unittest
+
+TOOL = pathlib.Path(__file__).resolve().parents[1] / "tools" / "compare_reports.py"
+specification = importlib.util.spec_from_file_location("compare_reports", TOOL)
+compare_reports = importlib.util.module_from_spec(specification)
+specification.loader.exec_module(compare_reports)
+
+
+def region(name, instructions=None, cycles=None):
+    """A region as write_json_report() emits it; None leaves a quantity unmeasured."""
+    events = {}
+    if instructions is not None:
+        events["instructions"] = {"samples": 100, "minimum": instructions, "mean": instructions, "maximum": instructions}
+    measured_cycles = {"samples": 0, "minimum": 0, "mean": 0, "median": 0, "p90": 0, "p99": 0, "maximum": 0}
+    if cycles is not None:
+        measured_cycles = dict(measured_cycles, samples=100, minimum=cycles, mean=cycles, median=cycles, maximum=cycles)
+    return {"name": name, "interrupted_samples": 0, "cycles": measured_cycles, "events": events}
+
+
+class CompareReportsTest(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+
+    def write_report(self, file_name, regions, environment):
+        path = pathlib.Path(self.directory.name) / file_name
+        path.write_text(json.dumps({"environment": environment, "regions": regions}), encoding="utf-8")
+        return str(path)
+
+    def run_tool(self, baseline_regions, candidate_regions, *options, baseline_environment=None, candidate_environment=None):
+        baseline = self.write_report("baseline.json", baseline_regions, baseline_environment or {})
+        candidate = self.write_report("candidate.json", candidate_regions, candidate_environment or {})
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            status = compare_reports.main([baseline, candidate, *options])
+        return status, output.getvalue()
+
+    def test_identical_reports_pass(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 1000, 400)])
+
+        self.assertEqual(status, 0)
+        self.assertIn("OK", output)
+        self.assertIn("+0.00 %", output)
+
+    def test_more_instructions_than_allowed_fail(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 1020, 400)])
+
+        self.assertEqual(status, 1)
+        self.assertIn("+2.00 %!", output)
+        self.assertIn("REGRESSION in 1 region(s)", output)
+        self.assertIn("parse", output.splitlines()[-1])
+
+    def test_growth_within_the_limit_passes(self):
+        status, _ = self.run_tool([region("parse", 1000, 400)], [region("parse", 1009, 419)])
+
+        self.assertEqual(status, 0)
+
+    def test_more_cycles_than_allowed_fail(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 1000, 440)])
+
+        self.assertEqual(status, 1)
+        self.assertIn("+10.00 %!", output)
+
+    def test_limits_can_be_changed(self):
+        regions = [region("parse", 1000, 400)], [region("parse", 1020, 440)]
+
+        strict, _ = self.run_tool(*regions, "--max-instructions-increase", "0.5")
+        lenient, _ = self.run_tool(*regions, "--max-instructions-increase", "3", "--max-cycles-increase", "15")
+
+        self.assertEqual(strict, 1)
+        self.assertEqual(lenient, 0)
+
+    def test_improvements_never_fail(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 700, 250)])
+
+        self.assertEqual(status, 0)
+        self.assertIn("-30.00 %", output)
+
+    def test_growth_from_nothing_is_a_regression(self):
+        status, output = self.run_tool([region("parse", 0, 400)], [region("parse", 5, 400)])
+
+        self.assertEqual(status, 1)
+        self.assertIn("+inf %!", output)
+
+    def test_report_only_prints_the_regression_without_failing(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 2000, 400)], "--report-only")
+
+        self.assertEqual(status, 0)
+        self.assertIn("REGRESSION", output)
+
+    def test_missing_measured_baseline_region_is_incomparable_despite_another_matching_region(self):
+        status, output = self.run_tool(
+            [region("parse", 1000, 400), region("removed", 10, 10)],
+            [region("parse", 1000, 400), region("added", 10, 10)],
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("required region 'removed' is missing", output)
+        self.assertIn("only in baseline: removed", output)
+        self.assertIn("only in candidate: added", output)
+
+    def test_required_regions_scope_the_guard(self):
+        status, output = self.run_tool(
+            [region("parse", 1000, 400), region("removed", 10, 10)],
+            [region("parse", 1000, 400)], "--require-region", "parse",
+        )
+
+        self.assertEqual(status, 0)
+        self.assertIn("OK", output)
+
+    def test_required_region_missing_from_baseline_is_incomparable(self):
+        common = [region("parse", 1000, 400)]
+        status, output = self.run_tool(common, common, "--require-region", "missing")
+
+        self.assertEqual(status, 2)
+        self.assertIn("required region 'missing' is missing from the baseline", output)
+
+    def test_guard_rejects_too_few_samples_even_with_identical_statistics(self):
+        original = region("parse", 1000, 400)
+        candidate = region("parse", 1000, 400)
+        candidate["cycles"]["samples"] = 99
+
+        status, output = self.run_tool([original], [candidate], "--min-samples", "100")
+
+        self.assertEqual(status, 2)
+        self.assertIn("candidate 'parse' cycles has 99 samples", output)
+
+    def test_required_cache_event_must_have_enough_samples_in_both_reports(self):
+        original = region("parse", 1000, 400)
+        candidate = region("parse", 1000, 400)
+        original["events"]["cache_misses"] = {"samples": 20, "mean": 8}
+        candidate["events"]["cache_misses"] = {"samples": 100, "mean": 8}
+
+        status, output = self.run_tool([original], [candidate], "--require-event", "cache_misses",
+                                       "--min-samples", "100")
+
+        self.assertEqual(status, 2)
+        self.assertIn("baseline 'parse' cache_misses has 20 samples", output)
+
+    def test_exact_guard_rejects_bucket_estimates_and_accepts_exact_reports(self):
+        exact = region("parse", 1000, 400)
+        exact["cycles"]["percentiles_exact"] = True
+        estimate = region("parse", 1000, 400)
+
+        rejected, output = self.run_tool([exact], [estimate], "--require-exact-cycles")
+        accepted, _ = self.run_tool([exact], [exact], "--require-exact-cycles")
+        mixed, _ = self.run_tool([exact], [estimate])
+
+        self.assertEqual(rejected, 2)
+        self.assertIn("candidate 'parse' cycles require exact percentiles", output)
+        self.assertEqual(accepted, 0)
+        self.assertEqual(mixed, 2)
+
+    def test_quantity_the_candidate_no_longer_measures_fails(self):
+        status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", None, 400)])
+
+        self.assertEqual(status, 2)
+        self.assertIn("NOT COMPARABLE", output)
+        self.assertIn("parse", output.splitlines()[-1])
+
+    def test_quantity_only_the_candidate_measures_is_not_a_problem(self):
+        status, output = self.run_tool([region("parse", None, 400)], [region("parse", 1000, 400)])
+
+        self.assertEqual(status, 0)
+        self.assertIn("n/a", output)
+
+    def test_reports_of_which_only_one_counts_kernel_mode_cannot_pass(self):
+        status, output = self.run_tool(
+            [region("parse", 1000, 400)],
+            [region("parse", 1000, 400)],
+            candidate_environment={"kernel_mode_counted": True},
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("different or mixed kernel counting modes", output)
+
+    def test_first_worker_cannot_hide_mixed_kernel_counting_modes(self):
+        common = [region("parse", 1000, 400)]
+        workers = [
+            {"kernel_mode_counted": mode, "events": {"cycles": {"samples": 50}}}
+            for mode in (False, True)
+        ]
+        status, output = self.run_tool(common, common, candidate_environment={"worker_counters": workers})
+
+        self.assertEqual(status, 2)
+        self.assertIn("different or mixed kernel counting modes", output)
+
+    def test_reports_that_both_count_kernel_mode_pass(self):
+        status, output = self.run_tool(
+            [region("parse", 1000, 400)],
+            [region("parse", 1000, 400)],
+            baseline_environment={"kernel_mode_counted": True},
+            candidate_environment={"kernel_mode_counted": True},
+        )
+
+        self.assertEqual(status, 0)
+        self.assertIn("OK", output)
+
+    def test_reports_without_any_counters_cannot_pass(self):
+        status, output = self.run_tool([region("latency_only")], [region("latency_only")])
+
+        self.assertEqual(status, 2)
+        self.assertIn("NOTHING COMPARED", output)
+
+    def test_reports_without_a_common_region_cannot_pass(self):
+        status, output = self.run_tool([region("old_name", 1000, 400)], [region("new_name", 1000, 400)])
+
+        self.assertEqual(status, 2)
+        self.assertIn("NOTHING COMPARED", output)
+
+    def test_columns_line_up_with_their_headers(self):
+        _, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 1020, 400)])
+
+        header, row = output.splitlines()[1:3]
+        self.assertEqual(header.index("candidate") + len("candidate"), row.index("1,020") + len("1,020"))
+        self.assertEqual(header.rindex("baseline") + len("baseline"), row.rindex("400", 0, row.rindex("400")) + len("400"))
+
+    def test_unreadable_report_is_a_usage_error(self):
+        output = io.StringIO()
+        with contextlib.redirect_stderr(output):
+            status = compare_reports.main(["/nonexistent/baseline.json", "/nonexistent/candidate.json"])
+
+        self.assertEqual(status, 2)
+        self.assertIn("cannot read report", output.getvalue())
+
+    def test_report_of_an_unexpected_shape_is_a_usage_error(self):
+        misshapen = dict(region("parse", 1000, 400), events=["instructions"])
+
+        status, output = self.run_tool([misshapen], [misshapen])
+
+        self.assertEqual(status, 2)
+        self.assertIn("cannot read report", output)
+
+
+if __name__ == "__main__":
+    unittest.main()

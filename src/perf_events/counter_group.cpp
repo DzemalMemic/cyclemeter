@@ -1,0 +1,291 @@
+#include "counter_group.h"
+
+#include "../timestamp.h"
+
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
+#include <optional>
+#include <string_view>
+
+namespace cyclemeter::detail
+{
+namespace
+{
+constexpr int kNoGroupLeader = -1;
+constexpr int kAccessTimingRounds = 8;
+
+/// How the kernel names an event: a type and an identifier within that type.
+struct PerfEvent
+{
+    std::uint32_t type;
+    std::uint64_t config;
+};
+
+constexpr PerfEvent generic(std::uint64_t hardware_event) noexcept
+{
+    return {PERF_TYPE_HARDWARE, hardware_event};
+}
+
+constexpr PerfEvent read_misses_of(std::uint64_t cache) noexcept
+{
+    return {PERF_TYPE_HW_CACHE,
+            cache | (PERF_COUNT_HW_CACHE_OP_READ << 8) | (PERF_COUNT_HW_CACHE_RESULT_MISS << 16)};
+}
+
+constexpr PerfEvent perf_event_of(HardwareEvent event) noexcept
+{
+    switch (event)
+    {
+        case HardwareEvent::cycles:
+            return generic(PERF_COUNT_HW_CPU_CYCLES);
+        case HardwareEvent::instructions:
+            return generic(PERF_COUNT_HW_INSTRUCTIONS);
+        case HardwareEvent::branches:
+            return generic(PERF_COUNT_HW_BRANCH_INSTRUCTIONS);
+        case HardwareEvent::branch_misses:
+            return generic(PERF_COUNT_HW_BRANCH_MISSES);
+        case HardwareEvent::cache_references:
+            return generic(PERF_COUNT_HW_CACHE_REFERENCES);
+        case HardwareEvent::cache_misses:
+            return generic(PERF_COUNT_HW_CACHE_MISSES);
+        case HardwareEvent::l1_data_misses:
+            return read_misses_of(PERF_COUNT_HW_CACHE_L1D);
+        case HardwareEvent::l1_instruction_misses:
+            return read_misses_of(PERF_COUNT_HW_CACHE_L1I);
+        case HardwareEvent::data_tlb_misses:
+            return read_misses_of(PERF_COUNT_HW_CACHE_DTLB);
+        case HardwareEvent::instruction_tlb_misses:
+            return read_misses_of(PERF_COUNT_HW_CACHE_ITLB);
+        case HardwareEvent::frontend_stall_cycles:
+            return generic(PERF_COUNT_HW_STALLED_CYCLES_FRONTEND);
+    }
+    return generic(PERF_COUNT_HW_CPU_CYCLES);
+}
+
+int open_counter(HardwareEvent event, int group_leader, bool counts_kernel) noexcept
+{
+    const PerfEvent perf_event = perf_event_of(event);
+
+    perf_event_attr attributes{};
+    attributes.size = sizeof(attributes);
+    attributes.type = perf_event.type;
+    attributes.config = perf_event.config;
+    attributes.read_format =
+        PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
+    attributes.exclude_kernel = counts_kernel ? 0 : 1;
+    attributes.exclude_hv = 1;
+    // A pinned group is always on the processor while the thread runs, so it is never time-shared with
+    // other perf users and its readings never have gaps.
+    attributes.pinned = group_leader == kNoGroupLeader ? 1 : 0;
+
+    constexpr pid_t calling_thread = 0;
+    constexpr int any_cpu = -1;
+    return static_cast<int>(::syscall(SYS_perf_event_open, &attributes, calling_thread, any_cpu, group_leader,
+                                      PERF_FLAG_FD_CLOEXEC));
+}
+
+std::size_t page_size() noexcept { return static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)); }
+
+/// The page through which the kernel publishes a counter's state; null when it cannot be mapped.
+const volatile perf_event_mmap_page* map_state_page(int descriptor) noexcept
+{
+    void* page = ::mmap(nullptr, page_size(), PROT_READ, MAP_SHARED, descriptor, 0);
+    return page == MAP_FAILED ? nullptr : static_cast<const volatile perf_event_mmap_page*>(page);
+}
+
+/// CYCLEMETER_COUNTER_ACCESS=user_space|system_call overrides the automatic choice between the two.
+std::optional<CounterAccess> access_requested_by_environment() noexcept
+{
+    const char* requested = std::getenv("CYCLEMETER_COUNTER_ACCESS");
+    if (requested == nullptr)
+        return std::nullopt;
+    if (std::string_view(requested) == "user_space")
+        return CounterAccess::user_space;
+    if (std::string_view(requested) == "system_call")
+        return CounterAccess::system_call;
+    return std::nullopt;
+}
+
+template <typename Reading>
+std::uint64_t fastest_run_of(Reading&& reading) noexcept
+{
+    std::uint64_t fastest = std::numeric_limits<std::uint64_t>::max();
+    for (int round = 0; round < kAccessTimingRounds; ++round)
+    {
+        const std::uint64_t begin = timestamp_before_block();
+        reading();
+        fastest = std::min(fastest, timestamp_after_block() - begin);
+    }
+    return fastest;
+}
+}  // namespace
+
+CounterGroup::CounterGroup(const CountingChoice& choice) noexcept { open(choice); }
+
+CounterGroup::~CounterGroup() { close_counters(); }
+
+void CounterGroup::open(const CountingChoice& choice) noexcept
+{
+    m_counts_kernel = choice.includes_kernel;
+    open_counters(choice.events);
+    if (m_opened_count == 0 && m_counts_kernel)
+    {
+        // Counting the kernel takes a privilege that counting the thread's own code does not.
+        m_counts_kernel = false;
+        open_counters(choice.events);
+    }
+    if (m_opened_count == 0)
+        return;
+
+    m_access = CounterAccess::system_call;
+    if (!can_read_in_user_space())
+        return;
+
+    const std::optional<CounterAccess> requested = access_requested_by_environment();
+    const bool prefers_user_space =
+        requested ? *requested == CounterAccess::user_space : user_space_reads_are_faster();
+    if (prefers_user_space && access() != CounterAccess::unavailable)
+        m_access = CounterAccess::user_space;
+}
+
+void CounterGroup::abandon_after_fork() noexcept
+{
+    for (Counter& counter : m_counters)
+    {
+        if (counter.descriptor >= 0)
+            ::close(counter.descriptor);
+        counter = Counter{};
+    }
+    forget_counters();
+}
+
+void CounterGroup::reopen(const CountingChoice& choice) noexcept { open(choice); }
+
+void CounterGroup::open_counters(const EventList& events) noexcept
+{
+    for (std::size_t slot = 0; slot < events.size(); ++slot)
+    {
+        const int descriptor = open_counter(events[slot], m_leader_descriptor, m_counts_kernel);
+        if (descriptor < 0)
+            continue;  // a processor or hypervisor may lack an event; measure the rest
+
+        Counter& counter = m_counters[slot];
+        counter.descriptor = descriptor;
+        counter.page = map_state_page(descriptor);
+
+        // The first event that opens leads the group: the others are scheduled and read together with it.
+        const bool is_leader = m_leader_descriptor == kNoGroupLeader;
+        if (is_leader)
+        {
+            if (counter.page == nullptr)
+            {
+                // Without the leader's page a switched-out thread would go unnoticed and pass as work.
+                // A later event could lead instead, but a kernel that refuses this page refuses the next.
+                close_counters();
+                return;
+            }
+            m_leader_descriptor = descriptor;
+            m_leader_page = counter.page;
+        }
+
+        m_slots_in_group_order[m_opened_count++] = slot;
+        m_counted_slots = static_cast<SlotSet>(counted_slots() | bit_of(slot));
+    }
+}
+
+void CounterGroup::close_counters() noexcept
+{
+    for (Counter& counter : m_counters)
+    {
+        if (counter.page != nullptr)
+            ::munmap(const_cast<perf_event_mmap_page*>(counter.page), page_size());
+        if (counter.descriptor >= 0)
+            ::close(counter.descriptor);
+        counter = Counter{};
+    }
+    forget_counters();
+}
+
+void CounterGroup::forget_counters() noexcept
+{
+    m_opened_count = 0;
+    m_leader_descriptor = kNoGroupLeader;
+    m_leader_page = nullptr;
+    give_up();
+}
+
+bool CounterGroup::can_read_in_user_space() const noexcept
+{
+#if CYCLEMETER_X86_64
+    for (std::size_t position = 0; position < m_opened_count; ++position)
+    {
+        Page* page = m_counters[m_slots_in_group_order[position]].page;
+        if (page == nullptr || page->cap_user_rdpmc == 0)
+            return false;
+    }
+    return true;
+#else
+    return false;
+#endif
+}
+
+bool CounterGroup::user_space_reads_are_faster() noexcept
+{
+    // A hypervisor may trap RDPMC, which makes it slower than the system call it is meant to avoid.
+    CounterValues values{};
+    std::uint64_t time_gap = 0;
+    bool user_space_works = true;
+    const std::uint64_t in_user_space =
+        fastest_run_of([&] { user_space_works &= read_in_user_space(values, time_gap); });
+    const std::uint64_t with_system_call = fastest_run_of([&] { read_with_system_call(values, time_gap); });
+    return user_space_works && in_user_space < with_system_call;
+}
+
+bool CounterGroup::read_with_system_call(CounterValues& values, std::uint64_t& time_gap) noexcept
+{
+    values = {};
+    if (access() == CounterAccess::unavailable)
+        return false;
+
+    struct
+    {
+        std::uint64_t count;
+        std::uint64_t time_enabled;
+        std::uint64_t time_running;
+        std::array<std::uint64_t, kMaxHardwareEvents> values;
+    } group{};
+
+    ssize_t bytes_read = 0;
+    do
+    {
+        bytes_read = ::read(m_leader_descriptor, &group, sizeof(group));
+    } while (bytes_read < 0 && errno == EINTR);
+
+    const auto expected_bytes = static_cast<ssize_t>(sizeof(std::uint64_t) * (3 + m_opened_count));
+    if (bytes_read != expected_bytes || group.count != m_opened_count ||
+        group.time_running > group.time_enabled)
+    {
+        // Typically end of file: the kernel could not keep the pinned group on the processor and has
+        // disabled it for good.
+        give_up();
+        return false;
+    }
+
+    time_gap = group.time_enabled - group.time_running;
+    for (std::size_t position = 0; position < m_opened_count; ++position)
+        values[m_slots_in_group_order[position]] = group.values[position];
+    return true;
+}
+
+void CounterGroup::give_up() noexcept
+{
+    m_access = CounterAccess::unavailable;
+    m_counted_slots = kNoSlots;
+}
+}  // namespace cyclemeter::detail
