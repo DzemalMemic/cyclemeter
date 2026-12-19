@@ -8,31 +8,40 @@
 
 namespace cyclemeter::detail
 {
-EventList::EventList(const std::vector<HardwareEvent>& events)
+EventList::EventList(const std::vector<HardwareEvent>& events,
+                     const std::vector<HardwareEvent>& kernel_events)
+    : m_kernel_start(events.size())
 {
-    if (events.size() > kMaxHardwareEvents)
+    if (events.size() > kMaxHardwareEvents || kernel_events.size() > kMaxHardwareEvents - events.size())
     {
-        throw std::invalid_argument("cyclemeter: " + std::to_string(events.size()) +
-                                    " events requested, but a thread can count at most " +
+        throw std::invalid_argument("cyclemeter: primary and kernel events use at most " +
                                     std::to_string(kMaxHardwareEvents));
     }
-    for (const HardwareEvent event : events)
+    const auto append = [&](const std::vector<HardwareEvent>& selected, bool kernel_only)
     {
-        if (slot_of(event) != kNoSlot)
-            throw std::invalid_argument("cyclemeter: event " + std::string(name_of(event)) +
-                                        " requested twice");
-        m_events[m_size++] = event;
-    }
+        for (const HardwareEvent event : selected)
+        {
+            if (slot_of(event, kernel_only) != kNoSlot)
+                throw std::invalid_argument("cyclemeter: event " + std::string(name_of(event)) +
+                                            " requested twice in the same scope");
+            m_events[m_size++] = event;
+        }
+    };
+    append(events, false);
+    append(kernel_events, true);
 }
 
-std::size_t EventList::slot_of(HardwareEvent event) const noexcept
+std::size_t EventList::slot_of(HardwareEvent event, bool kernel_only) const noexcept
 {
-    const HardwareEvent* found = std::find(begin(), end(), event);
-    return found != end() ? static_cast<std::size_t>(found - begin()) : kNoSlot;
+    const HardwareEvent* split = begin() + std::min(m_kernel_start, m_size);
+    const HardwareEvent* last = kernel_only ? end() : split;
+    const HardwareEvent* found = std::find(kernel_only ? split : begin(), last, event);
+    return found != last ? static_cast<std::size_t>(found - begin()) : kNoSlot;
 }
 
 bool operator==(const EventList& left, const EventList& right) noexcept
 {
-    return std::equal(left.begin(), left.end(), right.begin(), right.end());
+    return left.m_kernel_start == right.m_kernel_start &&
+           std::equal(left.begin(), left.end(), right.begin(), right.end());
 }
 }  // namespace cyclemeter::detail

@@ -53,6 +53,7 @@ struct RegionReport
     /// The statistics of one event. They have no samples when the event was not chosen in Options::events or
     /// cannot be counted on this machine.
     RangeSummary event(HardwareEvent wanted) const noexcept;
+    RangeSummary kernel_event(HardwareEvent wanted) const noexcept;
 
     std::string name;
 
@@ -80,6 +81,11 @@ struct RegionReport
     std::uint64_t counter_read_failures = 0;
     std::uint64_t counter_coverage_gaps = 0;
     std::uint64_t invalid_timestamps = 0;
+
+    /// Executions admitted by the interrupt filter, including those with unavailable counters or timestamps.
+    std::uint64_t counter_eligible_samples = 0;
+    DistributionSummary kernel_cycles;
+    std::vector<EventSummary> kernel_events;
 };
 
 /// What one begin/end pair costs by itself. It is measured once per thread and subtracted from every sample.
@@ -88,6 +94,8 @@ struct InstrumentCostSummary
     double latency_ns = 0;
     std::uint64_t cycles = 0;
     std::uint64_t instructions = 0;
+    std::uint64_t kernel_cycles = 0;
+    std::uint64_t kernel_instructions = 0;
 };
 
 struct WorkerEventReport
@@ -95,6 +103,14 @@ struct WorkerEventReport
     HardwareEvent event;
     std::uint64_t samples;
     bool available;
+};
+
+struct WorkerRegionReport
+{
+    std::string name;
+    std::uint64_t counter_eligible_samples = 0;
+    std::vector<WorkerEventReport> events;
+    std::vector<WorkerEventReport> kernel_events;
 };
 
 /// Counter availability on one measuring thread, at report collection or thread exit.
@@ -105,6 +121,8 @@ struct WorkerCounterReport
     bool kernel_mode_counted = false;
     std::vector<WorkerEventReport> events;
     std::uint64_t latency_samples = 0;
+    std::vector<WorkerEventReport> kernel_events;
+    std::vector<WorkerRegionReport> regions;
 };
 
 /// The scalar access, scope and compensated cost describe the first measuring thread.
@@ -141,6 +159,7 @@ struct Environment
     std::uint32_t exact_samples_per_region = 0;
     /// Live measuring threads and threads that finished since the last reset.
     std::vector<WorkerCounterReport> worker_counters;
+    std::vector<HardwareEvent> kernel_events;
 };
 
 struct Report
@@ -149,8 +168,8 @@ struct Report
     std::vector<RegionReport> regions;
 };
 
-/// Combines the samples of every thread, including threads that have already finished. Threads may keep
-/// recording meanwhile; a sample that arrives during the call is either in the report or not.
+/// Takes a consistent snapshot of each thread's region and merges the results, including finished threads.
+/// Threads may keep recording. The snapshots need not describe the same instant across threads or regions.
 Report collect_report();
 
 void write_text_report(std::ostream& out, const Report& report);

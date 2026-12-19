@@ -14,7 +14,6 @@ namespace cyclemeter::detail
 {
 namespace
 {
-constexpr std::uint64_t kShortestWindowNanoseconds = 20'000'000;
 constexpr int kReadingsPerInstant = 5;
 
 std::uint64_t monotonic_nanoseconds() noexcept
@@ -60,6 +59,7 @@ TimestampClock::Instant TimestampClock::now() noexcept
 double TimestampClock::nanoseconds_per_tick() const noexcept
 {
 #if CYCLEMETER_X86_64
+    constexpr std::uint64_t kShortestWindowNanoseconds = 20'000'000;
     Instant end = now();
     if (end.nanoseconds - m_start.nanoseconds < kShortestWindowNanoseconds)
     {

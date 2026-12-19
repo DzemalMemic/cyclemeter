@@ -56,6 +56,9 @@ const char* describe_counted_modes(const Environment& environment)
 {
     if (environment.counter_access == CounterAccess::unavailable)
         return "";
+    if (!environment.kernel_events.empty())
+        return environment.events.empty() ? ", kernel-only events requested"
+                                          : ", separate user and kernel events requested";
     if (environment.kernel_mode_counted)
         return ", user and kernel mode";
     return environment.kernel_mode_requested ? ", user mode only (the kernel refused to count kernel mode)"
@@ -130,9 +133,10 @@ std::string relation_to_other_events(const RegionReport& region, const EventSumm
     }
 }
 
-void write_event(std::ostream& out, const RegionReport& region, const EventSummary& summary)
+void write_event(std::ostream& out, const RegionReport& region, const EventSummary& summary,
+                 bool kernel_only = false)
 {
-    Line line(out, label_of(summary.event));
+    Line line(out, (kernel_only ? "kernel " : "") + label_of(summary.event));
     if (summary.range.samples == 0)
     {
         line.note("not measured");
@@ -142,9 +146,12 @@ void write_event(std::ostream& out, const RegionReport& region, const EventSumma
         .field("mean", grouped(summary.range.mean, 1))
         .field("max", grouped(summary.range.maximum));
 
-    const std::string relation = relation_to_other_events(region, summary);
-    if (!relation.empty())
-        line.note(relation);
+    if (!kernel_only)
+    {
+        const std::string relation = relation_to_other_events(region, summary);
+        if (!relation.empty())
+            line.note(relation);
+    }
 }
 
 void write_environment(std::ostream& out, const Environment& environment)
@@ -181,6 +188,14 @@ void write_environment(std::ostream& out, const Environment& environment)
         out << ", " << grouped(environment.compensated_cost.cycles) << " cycles";
     if (is_chosen(HardwareEvent::instructions))
         out << ", " << grouped(environment.compensated_cost.instructions) << " instructions";
+    for (HardwareEvent event : environment.kernel_events)
+    {
+        if (event == HardwareEvent::cycles)
+            out << ", " << grouped(environment.compensated_cost.kernel_cycles) << " kernel cycles";
+        if (event == HardwareEvent::instructions)
+            out << ", " << grouped(environment.compensated_cost.kernel_instructions)
+                << " kernel instructions";
+    }
     out << " per measurement\n";
 }
 
@@ -210,7 +225,8 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
     }
     if (region.all_latency_ns.samples > region.latency_ns.samples)
         write_distribution(out, "all measured latency ns", region.all_latency_ns);
-    if (region.latency_ns.samples == 0)
+    if (region.latency_ns.samples == 0 && region.counter_eligible_samples == 0 &&
+        region.kernel_events.empty())
         return;
 
     write_distribution(out, "latency ns", region.latency_ns);
@@ -220,6 +236,13 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
             write_distribution(out, "cycles", region.cycles);
         else
             write_event(out, region, summary);
+    }
+    for (const EventSummary& summary : region.kernel_events)
+    {
+        if (summary.event == HardwareEvent::cycles)
+            write_distribution(out, "kernel cycles", region.kernel_cycles);
+        else
+            write_event(out, region, summary, true);
     }
 }
 }  // namespace

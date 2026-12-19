@@ -3,9 +3,9 @@
 A small C++ library that measures what a block of code costs the processor. You mark a block, run the program, and
 get a report with, for every block:
 
-- **core cycles** and **retired instructions** the thread spent in the block, in user mode,
+- **core cycles** and **retired instructions** for the measuring thread, with optional separate user and kernel counts,
 - **branches**, **cache misses**, **TLB misses** or other processor events of your choice,
-- **wall-clock latency**, from the time-stamp counter.
+- **wall-clock latency**, from the time-stamp counter or the platform's steady clock.
 
 The numbers are read from the processor's performance counters on the thread that runs the block. Time the thread
 spends switched out is therefore not counted as work, and two runs of the same code report practically the same
@@ -15,6 +15,8 @@ which turns a benchmark into a regression check.
 ```cpp
 #include <cyclemeter/cyclemeter.h>
 #include <cyclemeter/report.h>
+
+#include <iostream>
 
 void on_message(const Message& message)
 {
@@ -103,11 +105,12 @@ How it relates to the tools a C++ project usually has already:
 
 ## Requirements
 
-- Linux on x86-64 for the full feature set. On other platforms the library builds and measures latency only.
-- GCC or Clang with C++17, CMake 3.16 or later. No other dependencies.
-- Readable performance counters. The process needs permission to open them: `kernel.perf_event_paranoid` of 2 or
-  lower, or the `CAP_PERFMON` capability (Ubuntu ships with the value 4, which requires the capability or root).
-  Without counters the library still runs and reports latency; the report says so.
+- GCC or Clang with C++17 and CMake 3.16 or later. The default build requires no third-party libraries.
+- Linux uses `perf_event_open` for hardware events when the PMU, kernel and process permissions allow it.
+  Linux x86-64 can use RDPMC. Other Linux architectures use grouped system calls where counters are available.
+  Platforms without the Linux backend report latency only.
+- Counter access depends on `kernel.perf_event_paranoid`, capabilities such as `CAP_PERFMON`, and any
+  container policy. A latency-only report identifies unavailable counters.
 - For the tests: GoogleTest. For the comparison tool and its tests: Python 3. For `scripts/verify.sh`: Ninja,
   `g++` and `clang++-19`.
 
@@ -116,7 +119,6 @@ How it relates to the tools a C++ project usually has already:
 ```sh
 cmake -S . -B build
 cmake --build build -j
-ctest --test-dir build --output-on-failure
 
 ./build/examples/cyclemeter_basic_usage              # two blocks and their report; --json for JSON
 ./build/examples/cyclemeter_custom_events            # why equal instructions cost different cycles
@@ -204,7 +206,8 @@ Each region then shows:
 | `latency ns` | Wall-clock time of the retained executions. |
 | `all measured latency ns` | Includes the measured executions excluded by the interrupt filter. Shown when the filter removed valid latency readings. |
 | `sample quality` | Counter schedule changes, instrument setup, failed reads, counter coverage gaps and backward timestamps. One sample can contribute to multiple counts. |
-| `cycles` | Processor cycles the thread spent in the block, in user mode unless kernel mode is counted too. |
+| `cycles` | Primary processor cycles, using user mode by default or legacy combined counting when requested and available. |
+| `kernel cycles` and `kernel <event>` | Independent kernel-only readings requested through `Options::kernel_events`. |
 | `instructions` | Instructions executed, with instructions per cycle. As a rule of thumb, below 1 per cycle the block mostly waits for memory or recovers from mispredicted branches, and 2 or more is code that flows. |
 | other events | Minimum, mean and maximum per execution, with a ratio where one applies (misses as a share of branches or of cache references). |
 
@@ -217,21 +220,28 @@ How to read it:
   for the processor.
 - Percentiles normally use the midpoint of a histogram bucket. A small change can stay within one bucket.
   Set `Options::exact_samples_per_region` before the first measurement to retain exact values for latency
-  and cycles. The limit applies to each worker and to the merged region. If a distribution exceeds the limit,
+  and both cycle distributions. The limit applies to each worker and to the merged region. If a distribution exceeds the limit,
   its percentiles use the histogram. The JSON field `percentiles_exact` identifies the method used.
-- JSON lists each worker's read method and kernel scope under `environment.worker_counters`, with availability
-  and valid sample counts per event. Read failures and coverage gaps exclude the affected hardware readings.
-  A backward timestamp excludes only the latency reading. Collect CI reports after all work has finished.
+- JSON schema version 2 adds `kernel_cycles` and `kernel_events` alongside the primary fields. Each region
+  reports `counter_eligible_samples`, the measured executions admitted by the interrupt filter, including
+  executions with unavailable counters or backward timestamps. Skipped executions are outside that denominator.
+- `environment.worker_counters` lists each worker's read method, primary combined-mode flag and event
+  availability. Its `regions` array includes eligible executions and valid counts for each primary and
+  kernel event. An event with zero valid samples is unavailable for that comparison. Read failures and
+  coverage gaps exclude affected hardware readings; a backward timestamp excludes only latency.
+- Live reports snapshot one worker's region at a time. Collect CI reports after all work has finished so the
+  counts describe the same run across all workers and regions.
 
 The JSON report carries the same data:
 
 ```json
 {
+  "schema_version": 2,
   "environment": {"counter_access": "system_call", "kernel_mode_requested": false, "kernel_mode_counted": false,
                   "measure_one_in": 1, "events": ["cycles", "instructions", "branches", "branch_misses"],
                   "measured_threads": 1, "threads_without_counters": 0, "timestamp_source": "tsc", "...": "..."},
   "regions": [
-    {"name": "sum_of_squares", "interrupted_samples": 5, "skipped_executions": 0,
+    {"name": "sum_of_squares", "interrupted_samples": 5, "skipped_executions": 0, "counter_eligible_samples": 9995,
      "latency_ns": {"samples": 9995, "minimum": 381, "mean": 488.8, "median": 431, "p90": 603, "p99": 816, "maximum": 54702},
      "cycles": {"samples": 9995, "minimum": 1770, "mean": 2139, "median": 1936, "p90": 2720, "p99": 3552, "maximum": 12423},
      "events": {"cycles": {"...": "..."}, "instructions": {"samples": 9995, "minimum": 9735, "mean": 9735, "maximum": 9737}}}
@@ -329,32 +339,28 @@ spin_1000
 
 ## Counting kernel mode
 
-By default the events count what the thread does in user mode. Time the kernel spends for the thread shows in
-latency, but not in cycles or instructions. `Options::count_kernel_mode` adds the kernel's work during a block:
-system calls, page faults and interrupt handlers.
+Choose the event lists before the first measurement. The primary list uses user mode by default. For
+independent counts in the same measured block, request an event in both lists.
 
 ```cpp
 cyclemeter::Options options;
-options.count_kernel_mode = true;   // before the first measurement
+options.events = {cyclemeter::HardwareEvent::cycles, cyclemeter::HardwareEvent::instructions};
+options.kernel_events = {cyclemeter::HardwareEvent::cycles, cyclemeter::HardwareEvent::instructions};
 cyclemeter::configure(options);
 ```
 
-On the development machine a block of twenty `getppid()` calls counts 200 instructions in user mode and
-about 8,800 with the kernel included.
-
-- **It needs permission.** `kernel.perf_event_paranoid` must be 1 or lower, or the process needs
-  `CAP_PERFMON`. Where the kernel refuses, threads count user mode and the report head says
-  `user mode only (the kernel refused to count kernel mode)`. That fallback could not be exercised on the
-  development machine, where the tests run as root.
-- **Interrupts become part of the numbers.** A timer or device interrupt that arrives during a block is
-  counted with it. It does not switch the thread out, so the sample is not marked as interrupted. Read
-  minimum and median; mean and maximum include whatever interrupted the block. On the development machine a
-  block of 11,005 instructions kept that minimum, while its maximum went from 11,007 to about 20,000.
-- **Prefer counters read in user space.** Where counters are read with a system call, a part of that call lies
-  inside the measured window. Compensation removes what it always costs (about 3,000 instructions on the
-  development machine), but what remains varies more.
-- **One choice for the whole process**, final once any thread has measured, like the events.
-- `compare_reports.py` refuses to compare a report that counts kernel mode with one that does not.
+- Clear `options.events` to measure kernel events only. Read results through `RegionReport::kernel_cycles`
+  and `RegionReport::kernel_event()`.
+- `Options::count_kernel_mode` retains the combined user-and-kernel mode for primary events, with user-only
+  fallback. It cannot be combined with `kernel_events`; `configure()` rejects that combination.
+- Both lists use one pinned group with up to six configured slots. An event in both lists consumes two slots.
+  Hardware can support fewer simultaneous events. If a split group fails its initial read, Cyclemeter tries
+  the primary events alone. A denied kernel event stays unmeasured. Check valid sample counts in the report.
+- Kernel access generally requires `CAP_PERFMON` or a system policy that permits kernel profiling. Kernel
+  counts can include system calls, page faults and interrupt handling on the measuring thread. Grouped
+  `read()` can itself contribute kernel work to a measurement. Calibration subtracts a minimum observed
+  cost; measure the remaining variation on the host and backend used for the benchmark.
+- Compare independent kernel results with `cyclemeter-compare before.json after.json --counter-scope kernel`.
 
 ## Comparing two runs
 
@@ -381,6 +387,8 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | `--require-event NAME` | Require this event in each selected region of both reports. Repeat to add events. |
 | `--min-samples N` | Minimum valid samples per required event in each selected region and report. Default 1. |
 | `--require-exact-cycles` | Require cycle percentiles computed from all samples in both reports. |
+| `--counter-scope primary\|kernel` | Select primary counters (default) or independent kernel-only counters. |
+| `--min-counter-coverage PERCENT` | Require this valid-sample percentage in both reports. The default rejects a decrease wherever coverage is known. |
 | `--report-only` | Print regressions and coverage problems without failing an otherwise readable comparison. |
 
 | Exit status | Meaning |
@@ -389,8 +397,11 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | 1 | A comparable region grew beyond a limit. |
 | 2 | Reports were unreadable or measurements were incomplete or incompatible. |
 
-Candidate-only regions are listed. Missing baseline regions that are required for the comparison cause exit
-status 2. Reports that mix kernel counting scopes or mix exact and histogram cycle percentiles are incomparable.
+Candidate-only regions are listed. Missing required regions, a different or unavailable requested combined
+scope, and mixed exact/histogram cycle percentiles make the selected comparison incomplete. Coverage is
+checked for each required event across the region and against the least-covered participating worker when
+both reports contain worker detail. An explicit coverage floor lets CI tolerate a measured amount of loss.
+Older reports can still be compared using their region latency count as a coverage approximation.
 
 As a check in CI:
 
@@ -454,9 +465,8 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   still be running at the second. They sit inside the counter readings, so a slow counter read never counts as
   latency. Ticks are converted to nanoseconds by comparing the counter with `CLOCK_MONOTONIC_RAW` over the life
   of the process.
-- **Interrupted samples.** A change in the kernel's counter metadata sequence indicates counter rescheduling.
-  This detects scheduling changes during the capture window. Interrupts without such changes can still
-  affect latency.
+- **Interrupted samples.** A change in the kernel's counter metadata sequence flags a metadata update
+  during capture. Interrupts without a metadata update can still affect latency.
   A sample also counts as interrupted when the instrument had to do one-time setup inside the block, such as
   the first use of a region there. The filtered statistics exclude these samples by default. Their valid
   latency readings remain in `all_latency_ns`.
@@ -470,15 +480,16 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   unmeasured, between 0 and 2 (N − 1). A skipped begin/end pair only counts itself in its region. What it
   costs is calibrated as well, 64 skipped pairs inside one measured block, so that an enclosing block can
   subtract it.
-- **Recording.** Once a region's sample tables exist, the measuring thread writes its own tables without a
-  lock. The default histogram uses 32 buckets per power of two. Exact mode also stores bounded values and
-  sorts them during report collection.
+- **Recording.** Each worker publishes one region sample and its quality counts together, after acquiring
+  the end snapshots. A collector can briefly contend with that worker while copying the region. The default
+  histogram uses 32 buckets per power of two. Exact mode stores bounded values and sorts them during collection.
 - **fork().** The child closes the counters it inherited, which still count the parent's threads, opens its own
   and starts without samples.
 
 ## Limits
 
-Measured on the KVM guest used during development (AMD Zen 4, counters read with a system call):
+Historical measurements from the KVM development guest before coherent live snapshots (AMD Zen 4,
+counters read with a system call):
 
 | | |
 | --- | --- |
@@ -491,12 +502,16 @@ Measured on the KVM guest used during development (AMD Zen 4, counters read with
 Measure the cost of a pair on the CPU and counter backend used by your benchmarks. The values above come
 from the KVM development machine.
 
+In five alternating Release runs on macOS arm64 with the portable clock and counters disabled, the median
+empty pair took 34.6 ns before coherent live snapshots and 49.4 ns with them. The skipped pair took about
+4 ns in both builds. These figures describe the portable benchmark on that host.
+
 Known limits:
 
 - A block shorter than about a hundred cycles is smaller than the instrument. Measure a batch.
 - Cycles do not include waiting. A block that blocks on a lock or on I/O shows it in latency only.
-- Only user-mode work is counted unless `count_kernel_mode` is on. Time in system calls then shows in latency,
-  not in cycles or instructions.
+- Primary hardware events count user-mode work by default. Use the explicit kernel list or combined mode
+  to observe kernel instructions and cycles.
 - Counters belong to a thread. Work handed to another thread has to be measured there.
 - Every measuring thread calibrates itself when it starts, which takes a few milliseconds where counter reads
   are slow. Programs that start many short-lived measuring threads pay that each time.
@@ -507,7 +522,8 @@ Known limits:
   file descriptor per event. A thread that cannot open its counters measures latency only and is reported in
   the `threads` line.
 - The default uses about 46 KiB per region and thread that executed it. Exact mode reserves three arrays of 8-byte
-  values per region and thread, each with `exact_samples_per_region` entries.
+  values per region and thread, each with `exact_samples_per_region` entries. Kernel cycles add a histogram
+  and, in exact mode, a fourth array.
 - Processors that mix two kinds of cores (performance and efficiency) are not handled: the counters are opened
   for one kind only.
 - As a shared library it must stay loaded: it registers `fork()` handlers that cannot be removed.
@@ -532,7 +548,7 @@ Known limits:
 ## Building and testing
 
 ```sh
-just build        # configure and build the library, tests, benchmark and examples
+just build        # configure and build the library, benchmark and examples
 just test         # unit tests and the tests of the comparison tool
 just verify       # every configuration, see below
 just benchmark    # cost and accuracy of the instrument on this machine
@@ -540,7 +556,13 @@ just example      # both examples
 just compare before.json after.json
 ```
 
-Or directly with CMake, as in [Quick start](#quick-start).
+The test build needs an installed GoogleTest package.
+
+```sh
+cmake -S . -B build-tests -DCYCLEMETER_BUILD_TESTS=ON
+cmake --build build-tests -j
+(cd build-tests && ctest --output-on-failure)
+```
 
 Using it from another CMake project:
 
@@ -552,7 +574,7 @@ target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 or, after `cmake --install build --prefix /opt/cyclemeter`:
 
 ```cmake
-find_package(cyclemeter REQUIRED)   # with -DCMAKE_PREFIX_PATH=/opt/cyclemeter
+find_package(cyclemeter CONFIG REQUIRED)   # Configure the consumer with -DCMAKE_PREFIX_PATH=/opt/cyclemeter.
 target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 ```
 
@@ -560,14 +582,17 @@ target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 | --- | --- |
 | `CYCLEMETER_DISABLE` | The `CYCLEMETER_*` macros compile to nothing in every target that links the library. |
 | `CYCLEMETER_FORCE_PORTABLE` | Use only `std::chrono`: no counters, no TSC. |
-| `CYCLEMETER_BUILD_TESTS`, `_BENCHMARKS`, `_EXAMPLES` | On by default only when Cyclemeter is the top-level project. |
+| `CYCLEMETER_BUILD_TESTS` | Off by default. Enable to build the GoogleTest suite. |
+| `CYCLEMETER_BUILD_BENCHMARKS`, `CYCLEMETER_BUILD_EXAMPLES` | On by default only for the top-level project. |
 | `CYCLEMETER_INSTALL` | Generate install rules; on by default only when top-level. |
 
 The tests cover the histogram, the per-thread recording, measuring and compensation, nesting, threads that start
 and finish, `reset()`, `fork()`, threads without counters, the choice of events, sampling, kernel-mode counting,
 both report writers and the comparison tool. Tests that need hardware counters skip themselves where there are none.
+Set `CYCLEMETER_REQUIRE_SPLIT_COUNTERS=1` on a kernel-capable Linux test runner to make the split-counter test
+fail if the independent user and kernel counters cannot be read.
 
-`scripts/verify.sh` builds and tests every configuration and prints one line per step:
+`scripts/verify.sh` prints one line per step and exits nonzero if any step fails:
 
 - GCC and Clang with warnings as errors,
 - AddressSanitizer with UndefinedBehaviorSanitizer, and ThreadSanitizer,
@@ -590,3 +615,7 @@ benchmarks/           what the instrument costs and how well it reproduces a kno
 examples/             basic usage, and choosing events
 scripts/              verify.sh: every build configuration
 ```
+
+## License
+
+Cyclemeter is distributed under the [MIT License](LICENSE).

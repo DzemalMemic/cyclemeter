@@ -19,6 +19,15 @@
 
 namespace cyclemeter::detail
 {
+enum class PerfScope
+{
+    user_only,
+    kernel_only,
+    combined,
+};
+
+perf_event_attr perf_attributes(HardwareEvent event, bool group_leader, PerfScope scope) noexcept;
+
 /// The calling thread's hardware counters, one per chosen event. They count while the thread runs in user
 /// mode, and in the kernel too when that was chosen and is permitted. The counters never stop; callers
 /// subtract two readings.
@@ -43,8 +52,8 @@ public:
     /// The slots that really count; empty when the group is unavailable.
     SlotSet counted_slots() const noexcept { return m_counted_slots.load(std::memory_order_relaxed); }
 
-    /// A number the kernel changes whenever it reschedules the counters. Switching the thread out always
-    /// does that, so two equal readings prove the thread ran without a break in between.
+    /// Sequence of the kernel's counter metadata page. A change flags an update; an equal sequence does
+    /// not establish that execution was free of interrupts.
     std::uint32_t schedule_sequence() const noexcept
     {
         return m_leader_page != nullptr ? m_leader_page->lock : 0;
@@ -84,7 +93,7 @@ private:
     bool read_with_system_call(CounterValues& values, std::uint64_t& time_gap) noexcept;
 
     void open(const CountingChoice& choice) noexcept;
-    void open_counters(const EventList& events) noexcept;
+    void open_counters(const EventList& events, bool open_kernel_only = true) noexcept;
     bool can_read_in_user_space() const noexcept;
     bool user_space_reads_are_faster() noexcept;
     void give_up() noexcept;

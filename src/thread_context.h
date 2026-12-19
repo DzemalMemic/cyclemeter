@@ -73,11 +73,11 @@ public:
     void end(const Region& region, const Measurement& begin, std::uint64_t timestamp) noexcept
     {
         Sample sample = capture_after_block(begin, timestamp, m_counters);
-        const bool instrument_disturbed = begin.disturbances != m_disturbances;
-        if (instrument_disturbed && begin.disturbances < m_disturbance_that_reopened_counters)
+        sample.instrument_disturbed = begin.disturbances != m_disturbances;
+        if (sample.instrument_disturbed && begin.disturbances < m_disturbance_that_reopened_counters)
             sample.counted_slots = kNoSlots;
         leave_out_enclosed_measurements(sample, begin);
-        record(region, sample, instrument_disturbed);
+        record(region, sample);
 
         if (m_open_measurements > 0)
             --m_open_measurements;
@@ -111,9 +111,7 @@ public:
         return {m_counters.access(), m_counters.counts_kernel(), m_instrument_cost};
     }
 
-    /// Other threads read the tables only while they hold the registry lock, and use them only when
-    /// samples_generation() matches the registry's.
-    const SamplesByRegion& samples() const noexcept { return m_samples; }
+    /// Other threads use the tables only when this generation matches the registry's.
     std::uint64_t samples_generation() const noexcept
     {
         return m_samples_generation.load(std::memory_order_acquire);
@@ -125,7 +123,8 @@ private:
     explicit ThreadContext(const CountingChoice& counting);
 
     static ThreadContext* create_for_calling_thread();
-    WorkerCounterReport worker_counter_report(const EventList& events, std::uint64_t generation) const;
+    WorkerCounterReport merge_for_report(const EventList& events, std::uint64_t generation,
+                                         const std::deque<Region>& regions, SamplesByRegion& totals) const;
 
     /// A new sampling interval takes effect at once: what is left of the gap drawn for the old one is
     /// dropped and a gap for the new one begins. A thread adopts its first interval the same way, so its
@@ -182,37 +181,17 @@ private:
         return (pairs * cost_of_calibrated_pairs + kCalibratedSkippedPairs / 2) / kCalibratedSkippedPairs;
     }
 
-    void record(const Region& region, Sample sample, bool instrument_disturbed) noexcept
+    void record(const Region& region, Sample sample) noexcept
     {
         follow_resets();
 
         RegionSamples& samples = samples_for(region);
         sample.latency_ticks = saturating_subtract(sample.latency_ticks, m_instrument_cost.latency_ticks);
-        if (!sample.valid_latency)
-            samples.invalid_timestamps.add(1);
-        if (sample.counter_read_failed)
-            samples.counter_read_failures.add(1);
-        if (sample.counter_coverage_gap)
-            samples.counter_coverage_gaps.add(1);
-        if (sample.schedule_changed || instrument_disturbed)
-        {
-            samples.interrupted.add(1);
-            if (sample.schedule_changed)
-                samples.counter_schedule_changes.add(1);
-            if (instrument_disturbed)
-                samples.instrument_disturbances.add(1);
-            if (m_registry.discards_interrupted_samples())
-            {
-                if (sample.valid_latency)
-                    samples.discarded_latency_ticks.record(sample.latency_ticks);
-                return;
-            }
-        }
-
         for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
             sample.counters[slot] =
                 saturating_subtract(sample.counters[slot], m_instrument_cost.counters[slot]);
-        samples.record(sample, m_cycles_slot);
+        samples.record(sample, m_cycles_slot, m_kernel_cycles_slot,
+                       m_registry.discards_interrupted_samples());
     }
 
     /// Starts with empty tables after a reset() on any thread.
@@ -245,6 +224,7 @@ private:
     std::uint64_t m_worker_id = 0;
     CounterGroup m_counters;
     std::size_t m_cycles_slot;
+    std::size_t m_kernel_cycles_slot;
     std::uint32_t m_exact_samples_per_region;
 
     InstrumentCost m_instrument_cost;      // what a measured begin/end pair leaves in its own sample

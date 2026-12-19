@@ -1,12 +1,23 @@
 #!/bin/bash
 # Builds and tests every supported configuration; prints one line per step.
 cd "$(dirname "$0")/.." || exit 1
-step() { local name=$1; shift; if "$@" > "verify-logs/$name.log" 2>&1; then echo "PASS $name"; else echo "FAIL $name (see verify-logs/$name.log)"; fi; }
+failed=0
+step() {
+    local name=$1
+    shift
+    if "$@" > "verify-logs/$name.log" 2>&1; then
+        echo "PASS $name"
+    else
+        echo "FAIL $name (see verify-logs/$name.log)"
+        failed=1
+    fi
+}
 configure_build_test() {
     local dir=$1; shift
-    cmake -S . -B "$dir" -G Ninja "$@" && cmake --build "$dir" -j4 && ctest --test-dir "$dir" --output-on-failure -j1
+    cmake -S . -B "$dir" -G Ninja -DCYCLEMETER_BUILD_TESTS=ON "$@" &&
+        cmake --build "$dir" -j4 && ctest --test-dir "$dir" --output-on-failure -j1
 }
-mkdir -p verify-logs
+mkdir -p verify-logs || exit 1
 step clang19            configure_build_test build-clang -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_CXX_FLAGS=-Werror
 step gcc-werror         configure_build_test build-gcc-werror -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_FLAGS=-Werror
 step address-undefined  configure_build_test build-asan -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-sanitize-recover=all"
@@ -35,7 +46,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT ENABLE_MARKS)
     set(CYCLEMETER_DISABLE ON)
 endif()
-add_subdirectory($PWD cyclemeter)
+add_subdirectory("$PWD" cyclemeter)
 add_executable(uses_marks uses_marks.cpp)
 target_link_libraries(uses_marks PRIVATE cyclemeter::cyclemeter)
 CMAKE
@@ -63,3 +74,4 @@ SOURCE
 step as-subdirectory     subdirectory ON
 step marks-disabled      subdirectory OFF
 echo DONE
+exit "$failed"

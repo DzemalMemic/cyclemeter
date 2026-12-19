@@ -17,16 +17,19 @@ public:
     EventList() = default;
 
     /// Throws std::invalid_argument when there are more events than slots or an event appears twice.
-    explicit EventList(const std::vector<HardwareEvent>& events);
+    explicit EventList(const std::vector<HardwareEvent>& events,
+                       const std::vector<HardwareEvent>& kernel_events = {});
 
     std::size_t size() const noexcept { return m_size; }
+    bool has_both_scopes() const noexcept { return m_kernel_start > 0 && m_kernel_start < m_size; }
     HardwareEvent operator[](std::size_t slot) const noexcept { return m_events[slot]; }
 
     const HardwareEvent* begin() const noexcept { return m_events.data(); }
     const HardwareEvent* end() const noexcept { return m_events.data() + m_size; }
 
     /// The slot that counts the event, or kNoSlot when the event is not in the list.
-    std::size_t slot_of(HardwareEvent event) const noexcept;
+    std::size_t slot_of(HardwareEvent event, bool kernel_only = false) const noexcept;
+    bool kernel_only(std::size_t slot) const noexcept { return slot >= m_kernel_start; }
 
     friend bool operator==(const EventList& left, const EventList& right) noexcept;
     friend bool operator!=(const EventList& left, const EventList& right) noexcept
@@ -37,6 +40,7 @@ public:
 private:
     std::array<HardwareEvent, kMaxHardwareEvents> m_events{};
     std::size_t m_size = 0;
+    std::size_t m_kernel_start = 0;
 };
 
 /// What every measuring thread of the process counts.

@@ -79,6 +79,7 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     report.counter_read_failures = samples.counter_read_failures.load();
     report.counter_coverage_gaps = samples.counter_coverage_gaps.load();
     report.invalid_timestamps = samples.invalid_timestamps.load();
+    report.counter_eligible_samples = samples.counter_eligible_samples;
     report.latency_ns =
         summarize(samples.latency_ticks.tally, samples.latency_ticks.histogram, nanoseconds_per_tick);
     report.all_latency_ns = report.latency_ns;
@@ -91,17 +92,25 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     }
 
     for (std::size_t slot = 0; slot < events.size(); ++slot)
-        report.events.push_back({events[slot], summarize(samples.counters[slot])});
+    {
+        auto& scoped = events.kernel_only(slot) ? report.kernel_events : report.events;
+        scoped.push_back({events[slot], summarize(samples.counters[slot])});
+    }
 
     const std::size_t cycles_slot = events.slot_of(HardwareEvent::cycles);
     if (cycles_slot != detail::kNoSlot)
         report.cycles = summarize(samples.counters[cycles_slot], samples.cycles_histogram);
+    const std::size_t kernel_cycles_slot = events.slot_of(HardwareEvent::cycles, true);
+    if (kernel_cycles_slot != detail::kNoSlot && samples.kernel_cycles_histogram)
+        report.kernel_cycles =
+            summarize(samples.counters[kernel_cycles_slot], *samples.kernel_cycles_histogram);
     return report;
 }
 
-std::uint64_t cost_of(const detail::InstrumentCost& cost, const EventList& events, HardwareEvent event)
+std::uint64_t cost_of(const detail::InstrumentCost& cost, const EventList& events, HardwareEvent event,
+                      bool kernel_only = false)
 {
-    const std::size_t slot = events.slot_of(event);
+    const std::size_t slot = events.slot_of(event, kernel_only);
     return slot != detail::kNoSlot ? cost.counters[slot] : 0;
 }
 
@@ -111,7 +120,11 @@ Environment describe_environment(detail::Registry& registry, const detail::Count
     const EventList& events = counting.events;
 
     Environment environment;
-    environment.events.assign(events.begin(), events.end());
+    for (std::size_t slot = 0; slot < events.size(); ++slot)
+    {
+        auto& scoped = events.kernel_only(slot) ? environment.kernel_events : environment.events;
+        scoped.push_back(events[slot]);
+    }
     environment.kernel_mode_requested = counting.includes_kernel;
     environment.measure_one_in = registry.measure_one_in();
     environment.exact_samples_per_region = counting.exact_samples_per_region;
@@ -133,6 +146,10 @@ Environment describe_environment(detail::Registry& registry, const detail::Count
         environment.compensated_cost.cycles = cost_of(profile->cost, events, HardwareEvent::cycles);
         environment.compensated_cost.instructions =
             cost_of(profile->cost, events, HardwareEvent::instructions);
+        environment.compensated_cost.kernel_cycles =
+            cost_of(profile->cost, events, HardwareEvent::cycles, true);
+        environment.compensated_cost.kernel_instructions =
+            cost_of(profile->cost, events, HardwareEvent::instructions, true);
     }
     return environment;
 }
@@ -141,6 +158,16 @@ Environment describe_environment(detail::Registry& registry, const detail::Count
 RangeSummary RegionReport::event(HardwareEvent wanted) const noexcept
 {
     for (const EventSummary& summary : events)
+    {
+        if (summary.event == wanted)
+            return summary.range;
+    }
+    return {};
+}
+
+RangeSummary RegionReport::kernel_event(HardwareEvent wanted) const noexcept
+{
+    for (const EventSummary& summary : kernel_events)
     {
         if (summary.event == wanted)
             return summary.range;

@@ -34,6 +34,15 @@ target_link_libraries(cyclemeter_kernel_mode_test PRIVATE cyclemeter::cyclemeter
 cyclemeter_enable_warnings(cyclemeter_kernel_mode_test)
 gtest_discover_tests(cyclemeter_kernel_mode_test)
 
+add_executable(cyclemeter_split_counters_test split_counters_test.cpp support.cpp)
+target_link_libraries(cyclemeter_split_counters_test PRIVATE cyclemeter::cyclemeter GTest::gtest GTest::gtest_main)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CYCLEMETER_FORCE_PORTABLE)
+    target_compile_definitions(cyclemeter_split_counters_test PRIVATE CYCLEMETER_TEST_PERF_ATTRIBUTES)
+    target_include_directories(cyclemeter_split_counters_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
+endif()
+cyclemeter_enable_warnings(cyclemeter_split_counters_test)
+gtest_discover_tests(cyclemeter_split_counters_test)
+
 add_executable(cyclemeter_disabled_macros_test disabled_macros_test.cpp)
 target_compile_definitions(cyclemeter_disabled_macros_test PRIVATE CYCLEMETER_DISABLED)
 target_link_libraries(cyclemeter_disabled_macros_test PRIVATE cyclemeter::cyclemeter GTest::gtest GTest::gtest_main)
@@ -44,4 +53,8 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME compare_reports
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_reports_test.py)
+    if(UNIX)
+        add_test(NAME verify_script
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/verify_script_test.py)
+    endif()
 endif()

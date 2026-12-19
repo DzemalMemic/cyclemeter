@@ -134,9 +134,8 @@ void Registry::detach(ThreadContext& thread) noexcept
     m_finished_threads.without_counters += has_no_counters(thread) ? 1 : 0;
     if (thread.samples_generation() == samples_generation())
     {
-        merge_samples(thread.samples(), m_samples_of_finished_threads);
-        m_finished_worker_counters.push_back(
-            thread.worker_counter_report(m_counting.events, samples_generation()));
+        m_finished_worker_counters.push_back(thread.merge_for_report(
+            m_counting.events, samples_generation(), m_regions, m_samples_of_finished_threads));
     }
 }
 
@@ -149,12 +148,8 @@ std::vector<RegionTotals> Registry::merged_samples(std::vector<WorkerCounterRepo
     SamplesByRegion merged;
     merge_samples(m_samples_of_finished_threads, merged);
     for (const ThreadContext* thread : m_threads)
-    {
-        workers.push_back(thread->worker_counter_report(m_counting.events, samples_generation()));
-        // A thread that has not recorded since the last reset still holds samples from before it.
-        if (thread->samples_generation() == samples_generation())
-            merge_samples(thread->samples(), merged);
-    }
+        workers.push_back(
+            thread->merge_for_report(m_counting.events, samples_generation(), m_regions, merged));
     merged.resize(m_regions.size());
 
     std::vector<RegionTotals> totals;

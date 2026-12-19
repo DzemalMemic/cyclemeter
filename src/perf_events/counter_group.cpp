@@ -68,22 +68,9 @@ constexpr PerfEvent perf_event_of(HardwareEvent event) noexcept
     return generic(PERF_COUNT_HW_CPU_CYCLES);
 }
 
-int open_counter(HardwareEvent event, int group_leader, bool counts_kernel) noexcept
+int open_counter(HardwareEvent event, int group_leader, PerfScope scope) noexcept
 {
-    const PerfEvent perf_event = perf_event_of(event);
-
-    perf_event_attr attributes{};
-    attributes.size = sizeof(attributes);
-    attributes.type = perf_event.type;
-    attributes.config = perf_event.config;
-    attributes.read_format =
-        PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
-    attributes.exclude_kernel = counts_kernel ? 0 : 1;
-    attributes.exclude_hv = 1;
-    // A pinned group is always on the processor while the thread runs, so it is never time-shared with
-    // other perf users and its readings never have gaps.
-    attributes.pinned = group_leader == kNoGroupLeader ? 1 : 0;
-
+    perf_event_attr attributes = perf_attributes(event, group_leader == kNoGroupLeader, scope);
     constexpr pid_t calling_thread = 0;
     constexpr int any_cpu = -1;
     return static_cast<int>(::syscall(SYS_perf_event_open, &attributes, calling_thread, any_cpu, group_leader,
@@ -126,6 +113,23 @@ std::uint64_t fastest_run_of(Reading&& reading) noexcept
 }
 }  // namespace
 
+perf_event_attr perf_attributes(HardwareEvent event, bool group_leader, PerfScope scope) noexcept
+{
+    const PerfEvent perf_event = perf_event_of(event);
+    perf_event_attr attributes{};
+    attributes.size = sizeof(attributes);
+    attributes.type = perf_event.type;
+    attributes.config = perf_event.config;
+    attributes.read_format =
+        PERF_FORMAT_GROUP | PERF_FORMAT_TOTAL_TIME_ENABLED | PERF_FORMAT_TOTAL_TIME_RUNNING;
+    attributes.exclude_user = scope == PerfScope::kernel_only ? 1 : 0;
+    attributes.exclude_kernel = scope == PerfScope::user_only ? 1 : 0;
+    attributes.exclude_hv = 1;
+    // A pinned group requests the PMU for the whole window. Reads can fail when it cannot be scheduled.
+    attributes.pinned = group_leader ? 1 : 0;
+    return attributes;
+}
+
 CounterGroup::CounterGroup(const CountingChoice& choice) noexcept { open(choice); }
 
 CounterGroup::~CounterGroup() { close_counters(); }
@@ -144,6 +148,20 @@ void CounterGroup::open(const CountingChoice& choice) noexcept
         return;
 
     m_access = CounterAccess::system_call;
+    if (choice.events.has_both_scopes())
+    {
+        // The events can open individually and still fail to fit together on the PMU.
+        CounterValues values{};
+        std::uint64_t time_gap = 0;
+        if (!read_with_system_call(values, time_gap))
+        {
+            close_counters();
+            open_counters(choice.events, false);
+            if (m_opened_count == 0)
+                return;
+            m_access = CounterAccess::system_call;
+        }
+    }
     if (!can_read_in_user_space())
         return;
 
@@ -167,11 +185,15 @@ void CounterGroup::abandon_after_fork() noexcept
 
 void CounterGroup::reopen(const CountingChoice& choice) noexcept { open(choice); }
 
-void CounterGroup::open_counters(const EventList& events) noexcept
+void CounterGroup::open_counters(const EventList& events, bool open_kernel_only) noexcept
 {
     for (std::size_t slot = 0; slot < events.size(); ++slot)
     {
-        const int descriptor = open_counter(events[slot], m_leader_descriptor, m_counts_kernel);
+        if (!open_kernel_only && events.kernel_only(slot))
+            break;
+        const PerfScope primary_scope = m_counts_kernel ? PerfScope::combined : PerfScope::user_only;
+        const PerfScope scope = events.kernel_only(slot) ? PerfScope::kernel_only : primary_scope;
+        const int descriptor = open_counter(events[slot], m_leader_descriptor, scope);
         if (descriptor < 0)
             continue;  // a processor or hypervisor may lack an event; measure the rest
 

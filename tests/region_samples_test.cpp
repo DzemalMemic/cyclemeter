@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <memory>
+#include <thread>
 
 namespace cyclemeter::detail
 {
@@ -63,6 +65,59 @@ TEST(RegionSamplesTest, OnlyTheCyclesSlotFeedsTheHistogram)
 
     EXPECT_NEAR(static_cast<double>(with_cycles->cycles_histogram.value_at_quantile(0.5)), 400.0, 400.0 / 32);
     EXPECT_EQ(without_cycles->cycles_histogram.value_at_quantile(0.5), 0U);
+}
+
+TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
+{
+    const auto live = std::make_unique<RegionSamples>();
+    const auto snapshot = std::make_unique<RegionSamples>();
+    const Sample sample = sample_counting(kCountedSlots);
+    live->record(sample, kCyclesSlot);
+
+    std::atomic<bool> stop{false};
+    std::atomic<bool> started{false};
+    std::thread writer(
+        [&]
+        {
+            live->record(sample, kCyclesSlot);
+            started.store(true, std::memory_order_release);
+            while (!stop.load(std::memory_order_relaxed))
+                live->record(sample, kCyclesSlot);
+        });
+    while (!started.load(std::memory_order_acquire))
+        std::this_thread::yield();
+
+    bool consistent = true;
+    for (int attempt = 0; attempt < 500 && consistent; ++attempt)
+    {
+        snapshot->clear();
+        snapshot->merge(*live);
+        const auto count = snapshot->latency_ticks.tally.count.load();
+        const Tally& cycles = snapshot->counters[kCyclesSlot];
+        consistent =
+            cycles.count.load() == count && cycles.sum.load() == count * sample.counters[kCyclesSlot];
+    }
+    stop.store(true, std::memory_order_relaxed);
+    writer.join();
+    EXPECT_TRUE(consistent);
+}
+
+TEST(RegionSamplesTest, KernelCyclesUseTheirOwnDistributionAndCoverage)
+{
+    const auto samples = std::make_unique<RegionSamples>(2, true);
+    const auto copy = std::make_unique<RegionSamples>(2, true);
+    samples->record(sample_counting(kCountedSlots), kCyclesSlot, kInstructionsSlot);
+    samples->record(sample_counting(bit_of(kCyclesSlot)), kCyclesSlot, kInstructionsSlot);
+
+    RegionCounterCoverage coverage;
+    copy->merge(*samples, &coverage);
+
+    EXPECT_EQ(coverage.eligible, 2U);
+    EXPECT_EQ(coverage.event_samples[kCyclesSlot], 2U);
+    EXPECT_EQ(coverage.event_samples[kInstructionsSlot], 1U);
+    EXPECT_EQ(copy->cycles_histogram.sorted_values(2), (std::vector<std::uint64_t>{400, 400}));
+    ASSERT_NE(copy->kernel_cycles_histogram, nullptr);
+    EXPECT_EQ(copy->kernel_cycles_histogram->sorted_values(1), (std::vector<std::uint64_t>{900}));
 }
 
 TEST(RegionSamplesTest, SmallestValuesAreTakenPerQuantity)

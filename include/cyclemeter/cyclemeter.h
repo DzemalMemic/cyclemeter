@@ -119,6 +119,11 @@ struct Options
     /// Retain up to this many values per region and thread for exact percentiles. The merged region also
     /// has this limit. Zero uses histograms only. Set the limit before any thread starts measuring.
     std::uint32_t exact_samples_per_region = 0;
+
+    /// Independent kernel-only events. They share the slot limit with events, and use a separate slot
+    /// even when the same event is in both lists. Leave events empty for kernel-only measurements.
+    /// This option and count_kernel_mode are mutually exclusive.
+    std::vector<HardwareEvent> kernel_events;
 };
 
 /// Throws std::invalid_argument when the event list is too long or repeats an event or measure_one_in is

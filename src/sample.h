@@ -41,6 +41,7 @@ struct Sample
     bool counter_read_failed;
     bool counter_coverage_gap;
     bool valid_latency = true;
+    bool instrument_disturbed = false;
 };
 
 /// What a begin/end pair around an empty block reports: the cost of measuring itself.

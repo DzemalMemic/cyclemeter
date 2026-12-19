@@ -61,6 +61,7 @@ ThreadContext::ThreadContext(const CountingChoice& counting)
     : m_registry(Registry::instance())
     , m_counters(counting)
     , m_cycles_slot(counting.events.slot_of(HardwareEvent::cycles))
+    , m_kernel_cycles_slot(counting.events.slot_of(HardwareEvent::cycles, true))
     , m_exact_samples_per_region(counting.exact_samples_per_region)
     , m_measure_one_in_source(&m_registry.measure_one_in_source())
     , m_random(seed_for(this))
@@ -75,30 +76,48 @@ ThreadContext::~ThreadContext()
     m_registry.detach(*this);
 }
 
-WorkerCounterReport ThreadContext::worker_counter_report(const EventList& events,
-                                                         std::uint64_t generation) const
+WorkerCounterReport ThreadContext::merge_for_report(const EventList& events, std::uint64_t generation,
+                                                    const std::deque<Region>& regions,
+                                                    SamplesByRegion& totals) const
 {
-    WorkerCounterReport report{m_worker_id, m_counters.access(), m_counters.counts_kernel(), {}};
+    WorkerCounterReport report;
+    report.worker_id = m_worker_id;
+    report.counter_access = m_counters.access();
+    report.kernel_mode_counted = m_counters.counts_kernel();
     CounterValues event_samples{};
-    if (samples_generation() == generation)
-    {
-        for (std::size_t index = kCalibrationRegionCount; index < m_samples.size(); ++index)
-        {
-            const auto& region = m_samples[index];
-            if (region == nullptr)
-                continue;
-            report.latency_samples += region->latency_ticks.tally.count.load();
-            for (std::size_t slot = 0; slot < events.size(); ++slot)
-                event_samples[slot] += region->counters[slot].count.load();
-        }
-    }
     const SlotSet counted =
         report.counter_access == CounterAccess::unavailable ? kNoSlots : m_counters.counted_slots();
+    if (samples_generation() == generation)
+    {
+        std::vector<RegionCounterCoverage> coverage;
+        merge_samples(m_samples, totals, &coverage);
+        for (std::size_t index = kCalibrationRegionCount; index < coverage.size(); ++index)
+        {
+            const RegionCounterCoverage& sample = coverage[index];
+            if (sample.eligible == 0)
+                continue;
+            WorkerRegionReport& region = report.regions.emplace_back();
+            region.name = regions[index].name();
+            region.counter_eligible_samples = sample.eligible;
+            report.latency_samples += sample.latency;
+            for (std::size_t slot = 0; slot < events.size(); ++slot)
+            {
+                const bool available = (counted & bit_of(slot)) != 0;
+                const auto samples = sample.event_samples[slot];
+                auto& scoped = events.kernel_only(slot) ? region.kernel_events : region.events;
+                scoped.push_back({events[slot], samples, available});
+                event_samples[slot] += samples;
+            }
+        }
+    }
     for (std::size_t slot = 0; slot < events.size(); ++slot)
     {
         const bool available = (counted & bit_of(slot)) != 0;
         if (available || event_samples[slot] != 0)
-            report.events.push_back({events[slot], event_samples[slot], available});
+        {
+            auto& scoped = events.kernel_only(slot) ? report.kernel_events : report.events;
+            scoped.push_back({events[slot], event_samples[slot], available});
+        }
     }
     return report;
 }
@@ -132,7 +151,7 @@ CYCLEMETER_COLD RegionSamples& ThreadContext::add_samples_for(const Region& regi
     disturb_open_measurements();
     const std::uint32_t exact_capacity =
         region.index() < kCalibrationRegionCount ? 0 : m_exact_samples_per_region;
-    auto samples = std::make_unique<RegionSamples>(exact_capacity);
+    auto samples = std::make_unique<RegionSamples>(exact_capacity, m_kernel_cycles_slot != kNoSlot);
 
     const auto guard = m_registry.lock();
     if (m_samples.size() <= region.index())

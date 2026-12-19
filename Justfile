@@ -5,13 +5,15 @@ build_dir := "build"
 default:
     @just --list
 
-# Configure and build the library, tests, benchmark and examples.
+# Configure and build the library, benchmark and examples.
 build:
-    cmake -S . -B {{build_dir}}
+    cmake -S . -B {{build_dir}} -DCYCLEMETER_BUILD_TESTS=OFF
     cmake --build {{build_dir}} -j
 
 # Run the unit tests and the tests of the comparison tool.
-test: build
+test:
+    cmake -S . -B {{build_dir}} -DCYCLEMETER_BUILD_TESTS=ON
+    cmake --build {{build_dir}} -j
     ctest --test-dir {{build_dir}} --output-on-failure
 
 # Build and test every configuration: both compilers, sanitizers, fallbacks and packaging.

@@ -133,6 +133,63 @@ class CompareReportsTest(unittest.TestCase):
         self.assertEqual(status, 2)
         self.assertIn("candidate 'parse' cycles has 99 samples", output)
 
+    def test_candidate_losing_half_the_counters_is_incomparable_above_sample_minimum(self):
+        original = region("parse", 1000, 400)
+        candidate = region("parse", 1000, 400)
+        for report, count in ((original, 3000), (candidate, 1500)):
+            report["latency_ns"] = {"samples": 3000}
+            report["cycles"].update(samples=count, percentiles_exact=True)
+            report["events"]["instructions"]["samples"] = count
+
+        options = ("--min-samples", "1000", "--require-exact-cycles", "--require-event", "instructions")
+        status, output = self.run_tool([original], [candidate], *options)
+
+        self.assertEqual(status, 2)
+        self.assertIn("region coverage fell from 100.00% to 50.00%", output)
+
+        allowed, _ = self.run_tool([original], [candidate], *options, "--min-counter-coverage", "50")
+        self.assertEqual(allowed, 0)
+
+    def test_worst_worker_coverage_cannot_hide_behind_the_same_region_coverage(self):
+        common = region("parse", 1000, 400)
+        common["counter_eligible_samples"] = 200
+
+        def environment(first, second):
+            return {"worker_counters": [
+                {
+                    "kernel_mode_counted": False,
+                    "events": {"cycles": {"samples": count}, "instructions": {"samples": count}},
+                    "regions": [{
+                        "name": "parse", "counter_eligible_samples": 100,
+                        "events": {"cycles": {"samples": count}, "instructions": {"samples": count}},
+                    }],
+                } for count in (first, second)
+            ]}
+
+        status, output = self.run_tool(
+            [common], [common],
+            baseline_environment=environment(50, 50), candidate_environment=environment(100, 0),
+        )
+
+        self.assertEqual(status, 2)
+        self.assertIn("lowest worker coverage fell from 50.00% to 0.00%", output)
+
+    def test_kernel_scope_ignores_primary_events_and_checks_kernel_regressions(self):
+        original = region("parse", 1000, 400)
+        candidate = region("parse", 1500, 900)
+        for report in (original, candidate):
+            report["counter_eligible_samples"] = 100
+            report["kernel_cycles"] = {"samples": 100, "median": 100}
+            report["kernel_events"] = {"instructions": {"samples": 100, "mean": 100}}
+
+        unchanged, _ = self.run_tool([original], [candidate], "--counter-scope", "kernel")
+        candidate["kernel_events"]["instructions"]["mean"] = 110
+        changed, output = self.run_tool([original], [candidate], "--counter-scope", "kernel")
+
+        self.assertEqual(unchanged, 0)
+        self.assertEqual(changed, 1)
+        self.assertIn("REGRESSION", output)
+
     def test_required_cache_event_must_have_enough_samples_in_both_reports(self):
         original = region("parse", 1000, 400)
         candidate = region("parse", 1000, 400)

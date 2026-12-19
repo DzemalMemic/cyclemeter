@@ -6,6 +6,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <clocale>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -191,6 +192,34 @@ TEST(ReportTest, JsonReportIsWellFormed)
     EXPECT_TRUE(contains(json, "\"name\": \"order_validation\"")) << json;
     EXPECT_TRUE(contains(json, "\"counter_access\": \"user_space\"")) << json;
     EXPECT_TRUE(contains(json, "\"mean\": 1234567.5")) << json;
+}
+
+class NumericLocaleTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        const char* current = std::setlocale(LC_NUMERIC, nullptr);
+        previous_locale = current != nullptr ? current : "C";
+    }
+
+    void TearDown() override { std::setlocale(LC_NUMERIC, previous_locale.c_str()); }
+
+private:
+    std::string previous_locale;
+};
+
+TEST_F(NumericLocaleTest, ReportUsesDotDecimalWhenTheProcessUsesComma)
+{
+    if (std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr &&
+        std::setlocale(LC_NUMERIC, "fr_FR.UTF-8") == nullptr)
+        GTEST_SKIP() << "no supported comma-decimal locale is installed";
+
+    Report report;
+    report.environment.nanoseconds_per_tick = 1.5;
+    const std::string json = as_json(report);
+
+    EXPECT_TRUE(contains(json, R"("nanoseconds_per_tick": 1.5,)")) << json;
 }
 
 TEST(ReportTest, JsonReportNamesTheEvents)

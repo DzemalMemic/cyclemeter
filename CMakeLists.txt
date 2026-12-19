@@ -9,7 +9,7 @@ include(GNUInstallDirs)
 
 string(COMPARE EQUAL "${CMAKE_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}" CYCLEMETER_IS_TOP_LEVEL)
 
-option(CYCLEMETER_BUILD_TESTS "Build the unit tests (needs GoogleTest)" ${CYCLEMETER_IS_TOP_LEVEL})
+option(CYCLEMETER_BUILD_TESTS "Build the unit tests (needs GoogleTest)" OFF)
 option(CYCLEMETER_BUILD_BENCHMARKS "Build the benchmark of the instrument itself" ${CYCLEMETER_IS_TOP_LEVEL})
 option(CYCLEMETER_BUILD_EXAMPLES "Build the usage example" ${CYCLEMETER_IS_TOP_LEVEL})
 option(CYCLEMETER_INSTALL "Generate install rules" ${CYCLEMETER_IS_TOP_LEVEL})
@@ -86,6 +86,7 @@ if(CYCLEMETER_INSTALL)
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cyclemeter)
     install(PROGRAMS tools/compare_reports.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME cyclemeter-compare)
     install(EXPORT cyclemeterTargets
         NAMESPACE cyclemeter::

@@ -40,10 +40,13 @@ void configure(const Options& options)
 {
     if (options.measure_one_in == 0)
         throw std::invalid_argument("cyclemeter: measure_one_in must be at least 1");
+    if (options.count_kernel_mode && !options.kernel_events.empty())
+        throw std::invalid_argument(
+            "cyclemeter: combined and separate kernel counters are mutually exclusive");
 
     detail::Registry& registry = detail::Registry::instance();
-    registry.choose_counting(
-        {detail::EventList(options.events), options.count_kernel_mode, options.exact_samples_per_region});
+    registry.choose_counting({detail::EventList(options.events, options.kernel_events),
+                              options.count_kernel_mode, options.exact_samples_per_region});
     registry.discard_interrupted_samples(options.discard_interrupted_samples);
     registry.measure_one_in(options.measure_one_in);
 }

@@ -66,10 +66,11 @@ def kernel_modes(report: dict) -> set:
     return worker_modes or {environment.get("kernel_mode_counted", False)}
 
 
-def event_summary(region: dict, event: str) -> dict:
+def event_summary(region: dict, event: str, scope: str = "primary") -> dict:
+    prefix = "kernel_" if scope == "kernel" else ""
     if event == "cycles":
-        return region.get("cycles", {})
-    return region.get("events", {}).get(event, {})
+        return region.get(prefix + "cycles", {})
+    return region.get(prefix + "events", {}).get(event, {})
 
 
 def sample_count(summary: dict) -> int:
@@ -79,8 +80,8 @@ def sample_count(summary: dict) -> int:
     return count
 
 
-def comparison_value(region: dict, event: str, statistic: str) -> Optional[float]:
-    summary = event_summary(region, event)
+def comparison_value(region: dict, event: str, statistic: str, scope: str) -> Optional[float]:
+    summary = event_summary(region, event, scope)
     if sample_count(summary) == 0:
         return None
     value = summary[statistic]
@@ -89,15 +90,15 @@ def comparison_value(region: dict, event: str, statistic: str) -> Optional[float
     return value
 
 
-def compare(baseline: Dict[str, dict], candidate: Dict[str, dict]) -> List[RegionComparison]:
+def compare(baseline: Dict[str, dict], candidate: Dict[str, dict], scope: str) -> List[RegionComparison]:
     """Regions present in both reports, in the order of the baseline."""
     return [
         RegionComparison(
             name,
-            Change(comparison_value(region, "instructions", "mean"),
-                   comparison_value(candidate[name], "instructions", "mean")),
-            Change(comparison_value(region, "cycles", "median"),
-                   comparison_value(candidate[name], "cycles", "median")),
+            Change(comparison_value(region, "instructions", "mean", scope),
+                   comparison_value(candidate[name], "instructions", "mean", scope)),
+            Change(comparison_value(region, "cycles", "median", scope),
+                   comparison_value(candidate[name], "cycles", "median", scope)),
         )
         for name, region in baseline.items()
         if name in candidate
@@ -146,14 +147,67 @@ def required_regions(baseline: Dict[str, dict], options: argparse.Namespace) -> 
         return list(dict.fromkeys(options.require_region))
     return [
         name for name, region in baseline.items()
-        if any(sample_count(event_summary(region, event)) for event in ("instructions", "cycles"))
+        if any(sample_count(event_summary(region, event, options.counter_scope))
+               for event in ("instructions", "cycles"))
     ]
 
 
+def counter_coverage(region: dict, event: str, scope: str) -> Optional[float]:
+    samples = sample_count(event_summary(region, event, scope))
+    if "counter_eligible_samples" in region:
+        eligible = sample_count({"samples": region["counter_eligible_samples"]})
+        if samples > eligible:
+            raise ValueError("valid counter samples exceed eligible samples")
+    else:
+        latency = sample_count(region.get("latency_ns", {}))
+        if not latency:
+            return None
+        # Old reports have no explicit denominator, and can retain counters with an invalid timestamp.
+        eligible = max(latency, samples)
+    return 100.0 * samples / eligible if eligible else None
+
+
+def worker_regions(report: dict) -> Dict[str, List[dict]]:
+    regions = {}
+    for worker in report.get("environment", {}).get("worker_counters", []):
+        for region in worker.get("regions", []):
+            regions.setdefault(region["name"], []).append(region)
+    return regions
+
+
+def weakest_worker_coverage(regions: List[dict], event: str, scope: str) -> Optional[float]:
+    field = "kernel_events" if scope == "kernel" else "events"
+    percentages = []
+    for region in regions:
+        eligible = sample_count({"samples": region["counter_eligible_samples"]})
+        samples = sample_count(region.get(field, {}).get(event, {}))
+        if samples > eligible:
+            raise ValueError("valid counter samples exceed eligible samples for a worker")
+        if eligible:
+            percentages.append(100.0 * samples / eligible)
+    return min(percentages, default=None)
+
+
+def check_coverage(problems: List[str], name: str, event: str, label: str, original: Optional[float],
+                   updated: Optional[float], minimum: Optional[float]) -> None:
+    if minimum is not None:
+        if original is None or updated is None:
+            problems.append(f"NOT COMPARABLE: {name!r} {event} has no {label} coverage information")
+        elif min(original, updated) < minimum:
+            problems.append(
+                f"NOT COMPARABLE: {name!r} {event} {label} coverage {original:.2f}% -> {updated:.2f}% "
+                f"(requires {minimum:g}%)")
+    elif original is not None and updated is not None and updated < original:
+        problems.append(
+            f"NOT COMPARABLE: {name!r} {event} {label} coverage fell from {original:.2f}% to {updated:.2f}%")
+
+
 def coverage_problems(
-    baseline: Dict[str, dict], candidate: Dict[str, dict], required: List[str], options: argparse.Namespace
+    baseline: Dict[str, dict], candidate: Dict[str, dict], required: List[str], options: argparse.Namespace,
+    baseline_workers: Dict[str, List[dict]], candidate_workers: Dict[str, List[dict]]
 ) -> List[str]:
     problems = []
+    scope = options.counter_scope
     for name in required:
         original, updated = baseline.get(name), candidate.get(name)
         if original is None or updated is None:
@@ -162,7 +216,7 @@ def coverage_problems(
             continue
 
         compared_events = [
-            event for event in ("instructions", "cycles") if sample_count(event_summary(original, event))
+            event for event in ("instructions", "cycles") if sample_count(event_summary(original, event, scope))
         ]
         if not compared_events:
             problems.append(f"NOT COMPARABLE: required region {name!r} has no baseline instructions or cycles")
@@ -171,7 +225,7 @@ def coverage_problems(
             required_events["cycles"] = None
         for event in required_events:
             for side, region in (("baseline", original), ("candidate", updated)):
-                summary = event_summary(region, event)
+                summary = event_summary(region, event, scope)
                 count = sample_count(summary)
                 if count < options.min_samples:
                     problems.append(
@@ -180,7 +234,15 @@ def coverage_problems(
                     )
                 elif event == "cycles" and options.require_exact_cycles and summary.get("percentiles_exact") is not True:
                     problems.append(f"NOT COMPARABLE: {side} {name!r} cycles require exact percentiles")
-        original_cycles, updated_cycles = event_summary(original, "cycles"), event_summary(updated, "cycles")
+            check_coverage(problems, name, event, "region", counter_coverage(original, event, scope),
+                           counter_coverage(updated, event, scope), options.min_counter_coverage)
+            original_worker = weakest_worker_coverage(baseline_workers.get(name, []), event, scope)
+            updated_worker = weakest_worker_coverage(candidate_workers.get(name, []), event, scope)
+            if original_worker is not None and updated_worker is not None:
+                check_coverage(problems, name, event, "lowest worker", original_worker, updated_worker,
+                               options.min_counter_coverage)
+        original_cycles = event_summary(original, "cycles", scope)
+        updated_cycles = event_summary(updated, "cycles", scope)
         if (not options.require_exact_cycles and sample_count(original_cycles) and sample_count(updated_cycles)
                 and original_cycles.get("percentiles_exact", False) != updated_cycles.get("percentiles_exact", False)):
             problems.append(f"NOT COMPARABLE: {name!r} mixes exact and histogram cycle percentiles")
@@ -198,6 +260,13 @@ def percentage(argument: str) -> float:
     value = float(argument)
     if not math.isfinite(value) or value < 0:
         raise argparse.ArgumentTypeError("percentage must be finite and nonnegative")
+    return value
+
+
+def coverage_percentage(argument: str) -> float:
+    value = percentage(argument)
+    if value > 100:
+        raise argparse.ArgumentTypeError("counter coverage must be between 0 and 100")
     return value
 
 
@@ -228,6 +297,10 @@ def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
                         help="minimum valid samples per required event, region and report (default: %(default)s)")
     parser.add_argument("--require-exact-cycles", action="store_true",
                         help="require cycle percentiles computed from all samples")
+    parser.add_argument("--counter-scope", choices=("primary", "kernel"), default="primary",
+                        help="compare primary events or independent kernel-only events")
+    parser.add_argument("--min-counter-coverage", type=coverage_percentage, metavar="PERCENT",
+                        help="require this coverage in both reports instead of rejecting any loss of coverage")
     return parser.parse_args(arguments)
 
 
@@ -239,11 +312,18 @@ def main(arguments: Optional[List[str]] = None) -> int:
         baseline = regions_by_name(baseline_report)
         candidate = regions_by_name(candidate_report)
         required = required_regions(baseline, options)
-        comparisons = compare({name: baseline[name] for name in required if name in baseline}, candidate)
-        problems = coverage_problems(baseline, candidate, required, options)
-        original_modes, updated_modes = kernel_modes(baseline_report), kernel_modes(candidate_report)
-        if original_modes != updated_modes or len(original_modes) != 1:
-            problems.append("NOT COMPARABLE: the reports have different or mixed kernel counting modes")
+        comparisons = compare({name: baseline[name] for name in required if name in baseline},
+                              candidate, options.counter_scope)
+        problems = coverage_problems(baseline, candidate, required, options,
+                                     worker_regions(baseline_report), worker_regions(candidate_report))
+        if options.counter_scope == "primary":
+            original_modes, updated_modes = kernel_modes(baseline_report), kernel_modes(candidate_report)
+            if original_modes != updated_modes or len(original_modes) != 1:
+                problems.append("NOT COMPARABLE: the reports have different or mixed kernel counting modes")
+            for label, report, modes in (("baseline", baseline_report, original_modes),
+                                         ("candidate", candidate_report, updated_modes)):
+                if report.get("environment", {}).get("kernel_mode_requested") and modes != {True}:
+                    problems.append(f"NOT COMPARABLE: {label} did not count the requested combined kernel mode")
         if not any(change.percent is not None for comparison in comparisons
                    for change in (comparison.instructions, comparison.cycles)):
             problems.append("NOTHING COMPARED: the reports share no region with measured instructions or cycles")

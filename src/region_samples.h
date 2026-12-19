@@ -7,22 +7,54 @@
 
 #include <array>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 namespace cyclemeter::detail
 {
+struct RegionCounterCoverage
+{
+    std::uint64_t eligible = 0;
+    std::uint64_t latency = 0;
+    CounterValues event_samples{};
+};
+
 /// Everything one thread has recorded for one region.
 struct RegionSamples
 {
-    explicit RegionSamples(std::uint32_t exact_capacity = 0)
+    explicit RegionSamples(std::uint32_t exact_capacity = 0, bool count_kernel_cycles = false)
         : latency_ticks(exact_capacity)
         , discarded_latency_ticks(exact_capacity)
         , cycles_histogram(exact_capacity)
+        , kernel_cycles_histogram(count_kernel_cycles ? std::make_unique<Histogram>(exact_capacity) : nullptr)
     {
     }
-    /// `cycles_slot` is the counter slot whose values also feed the cycle histogram, or kNoSlot.
-    void record(const Sample& sample, std::size_t cycles_slot) noexcept
+    /// Publishes one sample and its diagnostics together. Cycle slots also feed their respective histograms.
+    void record(const Sample& sample, std::size_t cycles_slot, std::size_t kernel_cycles_slot = kNoSlot,
+                bool discard_interrupted = false) noexcept
     {
+        const auto guard = lock();
+        if (!sample.valid_latency)
+            invalid_timestamps.add(1);
+        if (sample.counter_read_failed)
+            counter_read_failures.add(1);
+        if (sample.counter_coverage_gap)
+            counter_coverage_gaps.add(1);
+        if (sample.schedule_changed || sample.instrument_disturbed)
+        {
+            interrupted.add(1);
+            if (sample.schedule_changed)
+                counter_schedule_changes.add(1);
+            if (sample.instrument_disturbed)
+                instrument_disturbances.add(1);
+            if (discard_interrupted)
+            {
+                if (sample.valid_latency)
+                    discarded_latency_ticks.record(sample.latency_ticks);
+                return;
+            }
+        }
+        ++counter_eligible_samples;
         if (sample.valid_latency)
             latency_ticks.record(sample.latency_ticks);
         if (sample.counted_slots == kNoSlots)
@@ -36,9 +68,11 @@ struct RegionSamples
         }
         if (cycles_slot != kNoSlot && sample.counts(cycles_slot))
             cycles_histogram.record(sample.counters[cycles_slot]);
+        if (kernel_cycles_slot != kNoSlot && kernel_cycles_histogram && sample.counts(kernel_cycles_slot))
+            kernel_cycles_histogram->record(sample.counters[kernel_cycles_slot]);
     }
 
-    void merge(const RegionSamples& other) noexcept;
+    void merge(const RegionSamples& other, RegionCounterCoverage* coverage = nullptr) noexcept;
     void clear() noexcept;
 
     /// The smallest value seen for each quantity, as if a single sample had achieved them all.
@@ -55,10 +89,18 @@ struct RegionSamples
     Distribution discarded_latency_ticks;
     std::array<Tally, kMaxHardwareEvents> counters;
     Histogram cycles_histogram;
+    std::unique_ptr<Histogram> kernel_cycles_histogram;
+    std::uint64_t counter_eligible_samples = 0;
+
+private:
+    /// Held only after any registry lookup or allocation needed by the writer.
+    std::lock_guard<std::mutex> lock() const { return std::lock_guard<std::mutex>(m_mutex); }
+    mutable std::mutex m_mutex;
 };
 
 /// One slot per region, indexed by Region::index(); a slot stays empty until its region records a sample.
 using SamplesByRegion = std::vector<std::unique_ptr<RegionSamples>>;
 
-void merge_samples(const SamplesByRegion& from, SamplesByRegion& into);
+void merge_samples(const SamplesByRegion& from, SamplesByRegion& into,
+                   std::vector<RegionCounterCoverage>* coverage = nullptr);
 }  // namespace cyclemeter::detail
