@@ -2,6 +2,7 @@
 """Compare incremental user-mode work with perf stat and the LIKWID perf_event Marker API."""
 
 import argparse
+from contextlib import ExitStack
 import json
 import math
 import os
@@ -12,22 +13,36 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
-from run_pairs import cpu_snapshot, host_info, noise_summary
+from run_pairs import cpu_snapshot, host_info, noise_summary, resolve_cpu
 
 EVENTS = ("instructions", "cycles")
 
 
-def execute(command, **environment):
+def execute(command, pass_fds=(), **environment):
     result = subprocess.run(command, env=dict(os.environ, LC_ALL="C", **environment),
-                            capture_output=True, text=True, timeout=120)
+                            capture_output=True, text=True, timeout=120, pass_fds=pass_fds)
     if result.returncode:
         raise ValueError(f"{command[0]} exited {result.returncode}: {result.stderr.strip()}")
     return result
 
 
-def perf_counts(command, samples):
-    result = execute(["perf", "stat", "--no-big-num", "-x", ";", "-e", "{instructions:u,cycles:u}",
-                      "--", *command])
+def perf_counts(command, samples, window="process"):
+    perf = ["perf", "stat", "--no-big-num", "-x", ";", "-e", "{instructions:u,cycles:u}"]
+    if window == "controlled":
+        # The benchmark waits for both acknowledgements. Never silently count a whole process.
+        with ExitStack() as stack:
+            control, writer = os.pipe()
+            stack.callback(os.close, control)
+            stack.callback(os.close, writer)
+            reader, ack = os.pipe()
+            stack.callback(os.close, reader)
+            stack.callback(os.close, ack)
+            result = execute([*perf, "-D", "-1", "--control", f"fd:{control},{ack}",
+                              "--", *command, str(writer), str(reader)], pass_fds=(control, writer, reader, ack))
+        if result.stdout.strip() != "window complete":
+            raise ValueError("perf measurement window was not acknowledged")
+    else:
+        result = execute([*perf, "--", *command])
     counts = {}
     for line in result.stderr.splitlines():
         fields = line.split(";")
@@ -53,9 +68,11 @@ def marker_events(cpu_id):
 
 def measure(options, tool, rounds, batch):
     mode = {"perf": "plain", "Cyclemeter": "measure", "LIKWID": "likwid"}[tool]
+    if tool == "perf" and options.perf_window == "controlled":
+        mode = "controlled"
     command = [options.benchmark, str(rounds), str(options.samples), mode, str(batch)]
     if tool == "perf":
-        return perf_counts(command, options.samples)
+        return perf_counts(command, options.samples, options.perf_window)
     if tool == "LIKWID":
         with tempfile.TemporaryDirectory() as directory:
             result = execute(command, LIKWID_MODE="-1", LIKWID_PERF_PID="0",
@@ -81,6 +98,7 @@ def measure(options, tool, rounds, batch):
                          f"coverage gaps {region['counter_coverage_gaps']}, bad timestamps {region['invalid_timestamps']}")
     return dict(backend=report["environment"]["counter_access"], quality=region["quality"],
                 interrupted=region["interrupted_samples"], samples=eligible,
+                benchmark=region.get("benchmark"), distribution=region.get("cycles"),
                 **{event: region["events"][event]["mean"] for event in EVENTS})
 
 
@@ -89,6 +107,16 @@ def incremental(short, long, event, batch):
     if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
         raise ValueError(f"invalid or non-increasing {event} counts: {low}, {high}")
     return (high - low) / batch
+
+
+def robust_summary(values):
+    center = statistics.median(values)
+    deviations = [abs(value - center) for value in values]
+    mad = statistics.median(deviations)
+    absolute = sorted(map(abs, values))
+    return dict(median=center, mad=mad, median_absolute=statistics.median(absolute),
+                p90_absolute=absolute[math.ceil(0.9 * len(values)) - 1], maximum_absolute=absolute[-1],
+                outliers=[i for i, deviation in enumerate(deviations, 1) if deviation > 3.5 * 1.4826 * mad])
 
 
 def compare(options):
@@ -112,6 +140,7 @@ def compare(options):
         else:
             print("LIKWID unavailable (needs a perf_event build), comparing perf stat only", file=sys.stderr)
 
+    summaries = []
     trials = []
     backend = None
     for rounds in options.rounds or [1000]:
@@ -121,7 +150,7 @@ def compare(options):
         print(f"{rounds} extra rounds, {batch} operations per batch, {options.samples} batches, {options.pairs} pairs")
         differences = {(tool, event): [] for tool in tools if tool != "Cyclemeter" for event in EVENTS}
         for trial in range(options.pairs):
-            # Keep the outer loop, warm-up and number of markers constant. Only the inner work doubles.
+            # Keep the outer loop and marker count fixed. Only the measured inner work doubles.
             readings = {tool: {} for tool in tools}
             order = [(tool, size) for size in (rounds, 2 * rounds) for tool in tools]
             for tool, size in (order if trial % 2 == 0 else reversed(order)):
@@ -142,16 +171,23 @@ def compare(options):
                    for reading in trial["readings"]["Cyclemeter"].values()]
         print(f"Cyclemeter stable runs {ratings.count('stable')}/{len(ratings)}")
         for (tool, event), values in differences.items():
-            print(f"Cyclemeter vs {tool} {event}: median signed difference {statistics.median(values):+.5f}%, "
-                  f"median absolute difference {statistics.median(map(abs, values)):.5f}%")
+            summary = robust_summary(values)
+            summaries.append(dict(rounds=rounds, tool=tool, event=event, **summary))
+            print(f"Cyclemeter vs {tool} {event}: median signed difference {summary['median']:+.5f}%, "
+                  f"median absolute difference {summary['median_absolute']:.5f}%, "
+                  f"p90 absolute {summary['p90_absolute']:.5f}%, MAD {summary['mad']:.5f} pp, "
+                  f"flagged pairs {summary['outliers']}")
     return dict(host=host, samples=options.samples, backend=backend, trials=trials,
+                perf_window=options.perf_window, summaries=summaries,
                 likwid_events=options.likwid_events if "LIKWID" in tools else None)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("benchmark")
-    parser.add_argument("--cpu", type=int, action="append", required=True, help="repeat to test CPUs sequentially")
+    parser.add_argument("--cpu", action="append", required=True, help="CPU number or auto, repeat to test sequentially")
+    parser.add_argument("--perf-window", choices=("controlled", "process"), default="controlled",
+                        help="enable counters around the workload (default) or count the entire plain process")
     parser.add_argument("--rounds", type=int, action="append", help="repeat for a sweep, default 1000")
     parser.add_argument("--pairs", type=int, default=12)
     parser.add_argument("--samples", type=int, default=2000)
@@ -160,11 +196,14 @@ def main():
     parser.add_argument("--likwid-events", help="LIKWID user instructions and cycles event string in that order")
     parser.add_argument("--output", type=Path, help="new JSON file for raw observations and incremental counts")
     args = parser.parse_args()
-    if (args.pairs < 1 or min(args.cpu) < 0 or len(set(args.cpu)) != len(args.cpu) or not 100 <= args.samples <= 1000000
+    if (args.pairs < 1 or not 100 <= args.samples <= 1000000
             or any(not 1 <= r <= 2147483647 for r in args.rounds or [])
             or (args.batch is not None and not 1 <= args.batch <= 65536)):
         parser.error("invalid CPU, pairs, rounds, samples or batch size")
     try:
+        args.cpu = [resolve_cpu(cpu) for cpu in args.cpu]
+        if len(set(args.cpu)) != len(args.cpu):
+            raise ValueError("requested CPUs must be distinct")
         runs = [compare(argparse.Namespace(**{**vars(args), "cpu": cpu})) for cpu in args.cpu]
         if args.output:
             with args.output.open("x", encoding="utf-8") as file:

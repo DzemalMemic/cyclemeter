@@ -42,6 +42,8 @@ constexpr PerfEvent perf_event_of(HardwareEvent event) noexcept
 {
     switch (event)
     {
+        case HardwareEvent::ref_cycles:
+            return generic(PERF_COUNT_HW_REF_CPU_CYCLES);
         case HardwareEvent::cycles:
             return generic(PERF_COUNT_HW_CPU_CYCLES);
         case HardwareEvent::instructions:

@@ -8,6 +8,7 @@
 #include "timestamp.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace cyclemeter
 {
@@ -32,8 +33,11 @@ RangeSummary summarize(const Tally& tally)
     return summary;
 }
 
-/// `unit` converts recorded values to reported ones, for example ticks to nanoseconds.
-DistributionSummary summarize(const Tally& tally, const Histogram& histogram, double unit = 1.0)
+}  // namespace
+
+/// Convert raw ticks to the reported unit after selecting the order statistics.
+DistributionSummary detail::summarize_distribution(const Tally& tally, const Histogram& histogram,
+                                                   double unit)
 {
     const RangeSummary range = summarize(tally);
 
@@ -62,8 +66,45 @@ DistributionSummary summarize(const Tally& tally, const Histogram& histogram, do
     summary.p90 = percentile(90);
     summary.p99 = percentile(99);
     summary.maximum = range.maximum * unit;
+
+    if (summary.percentiles_exact)
+    {
+        // Keep the existing nearest-rank percentile convention, including for the MAD.
+        std::vector<std::uint64_t> deviations;
+        const auto middle = (sorted.size() - 1) / 2;
+        const auto center = sorted[middle];
+        deviations.reserve(sorted.size());
+        for (const auto value : sorted)
+            deviations.push_back(value < center ? center - value : value - center);
+        std::nth_element(deviations.begin(), deviations.begin() + static_cast<std::ptrdiff_t>(middle),
+                         deviations.end());
+        const auto mad = static_cast<double>(deviations[middle]);
+        summary.mad = mad * unit;
+        for (const auto deviation : deviations)
+            if (static_cast<double>(deviation) > 3.5 * 1.4826 * mad)
+                ++summary.outliers;
+    }
+
+    if (range.samples >= 6)
+    {
+        // Hoeffding bounds each binomial tail by 0.025. At n=6 or 7 the extremes suffice.
+        const double n = static_cast<double>(range.samples);
+        const auto rank =
+            static_cast<std::uint64_t>(std::max(1.0, std::ceil(n / 2 - std::sqrt(n * std::log(40.0) / 2))));
+        const auto upper = range.samples - rank + 1;
+        const auto lower_value =
+            summary.percentiles_exact ? sorted[rank - 1] : histogram.rank_bound(rank, false);
+        const auto upper_value =
+            summary.percentiles_exact ? sorted[upper - 1] : histogram.rank_bound(upper, true);
+        summary.median_low = std::max(range.minimum, static_cast<double>(lower_value)) * unit;
+        summary.median_high = std::min(range.maximum, static_cast<double>(upper_value)) * unit;
+    }
     return summary;
 }
+
+namespace
+{
+using detail::summarize_distribution;
 
 RegionReport summarize(const detail::RegionTotals& totals, const EventList& events,
                        double nanoseconds_per_tick)
@@ -84,15 +125,16 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     report.counter_coverage_gaps = samples.counter_coverage_gaps.load();
     report.invalid_timestamps = samples.invalid_timestamps.load();
     report.counter_eligible_samples = samples.counter_eligible_samples.load();
-    report.latency_ns =
-        summarize(samples.latency_ticks.tally, samples.latency_ticks.histogram, nanoseconds_per_tick);
+    report.latency_ns = summarize_distribution(samples.latency_ticks.tally, samples.latency_ticks.histogram,
+                                               nanoseconds_per_tick);
     report.all_latency_ns = report.latency_ns;
     if (samples.discarded_latency_ticks.tally.count.load() != 0)
     {
         detail::Distribution combined(samples.latency_ticks.histogram.exact_capacity());
         combined.merge(samples.latency_ticks);
         combined.merge(samples.discarded_latency_ticks);
-        report.all_latency_ns = summarize(combined.tally, combined.histogram, nanoseconds_per_tick);
+        report.all_latency_ns =
+            summarize_distribution(combined.tally, combined.histogram, nanoseconds_per_tick);
     }
 
     for (std::size_t slot = 0; slot < events.size(); ++slot)
@@ -103,11 +145,11 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
 
     const std::size_t cycles_slot = events.slot_of(HardwareEvent::cycles);
     if (cycles_slot != detail::kNoSlot)
-        report.cycles = summarize(samples.counters[cycles_slot], samples.cycles_histogram);
+        report.cycles = summarize_distribution(samples.counters[cycles_slot], samples.cycles_histogram);
     const std::size_t kernel_cycles_slot = events.slot_of(HardwareEvent::cycles, true);
     if (kernel_cycles_slot != detail::kNoSlot && samples.kernel_cycles_histogram)
         report.kernel_cycles =
-            summarize(samples.counters[kernel_cycles_slot], *samples.kernel_cycles_histogram);
+            summarize_distribution(samples.counters[kernel_cycles_slot], *samples.kernel_cycles_histogram);
     return report;
 }
 
@@ -179,6 +221,15 @@ RangeSummary RegionReport::kernel_event(HardwareEvent wanted) const noexcept
     return {};
 }
 
+void BenchmarkDiagnostics::calibrate(const DistributionSummary& before, const DistributionSummary& after)
+{
+    before_cycles = before.median;
+    after_cycles = after.median;
+    // Require the larger residual p90 to fit within a 5% budget. Never correct samples a second time.
+    minimum_reliable_cycles =
+        before.samples >= 100 && after.samples >= 100 ? 20 * std::max({1.0, before.p90, after.p90}) : 0;
+}
+
 std::string_view RegionReport::quality() const noexcept
 {
     if (!operations_per_sample)
@@ -192,6 +243,12 @@ std::string_view RegionReport::quality() const noexcept
         std::any_of(kernel_events.begin(), kernel_events.end(), missing))
         return "incomplete";
 
+    if (benchmark && cycles.samples && benchmark->minimum_reliable_cycles == 0.0)
+        return "incomplete";
+    if (benchmark && cycles.samples && cycles.median < benchmark->minimum_reliable_cycles)
+        return "below_resolution";
+    if (benchmark && !benchmark->warmup_stable)
+        return "noisy";
     const auto measured = counter_eligible_samples + discarded_samples;
     if (interrupted_samples > measured / 100 || latency_ns.median <= 0 ||
         latency_ns.p90 > 1.25 * latency_ns.median ||

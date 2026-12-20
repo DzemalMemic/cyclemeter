@@ -3,6 +3,8 @@
 #include "histogram.h"
 #include "single_writer_value.h"
 
+#include <cyclemeter/report.h>
+
 #include <cstdint>
 #include <limits>
 
@@ -72,4 +74,5 @@ struct Distribution
     Tally tally;
     Histogram histogram;
 };
+DistributionSummary summarize_distribution(const Tally& tally, const Histogram& histogram, double unit = 1.0);
 }  // namespace cyclemeter::detail

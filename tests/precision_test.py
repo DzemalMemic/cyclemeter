@@ -18,6 +18,41 @@ import run_pairs
 
 
 class NoiseTest(unittest.TestCase):
+    def test_topology_lists_accept_gaps_and_reject_malformed_ranges(self):
+        self.assertEqual(run_pairs.parse_cpu_list("0-2,4\n"), {0, 1, 2, 4})
+        self.assertEqual(run_pairs.parse_cpu_list("0"), {0})
+        for invalid in ("3-0", "", "1-2-3", "0-a"):
+            with self.assertRaises(ValueError):
+                run_pairs.parse_cpu_list(invalid)
+
+    def test_cpu_selection_respects_affinity_and_sibling_contention(self):
+        siblings = {0: {1}, 1: {0}, 2: set()}
+        loads = {0: 10, 1: 90, 2: 20, 3: 0}
+        self.assertEqual(run_pairs.select_cpu({0, 2}, loads, siblings), 2)
+        self.assertEqual(run_pairs.select_cpu({0, 2}, loads, {}), 0)
+        with self.assertRaises(ValueError):
+            run_pairs.select_cpu({0, 1}, {0: 10}, siblings)
+
+    def test_topology_discovery_and_unavailable_utilization(self):
+        with patch.object(Path, "read_text", return_value="2-3,5"):
+            self.assertEqual(run_pairs.sibling_cpus(3), {2, 5})
+        with patch.object(Path, "read_text", side_effect=OSError):
+            self.assertIsNone(run_pairs.sibling_cpus(3))
+            self.assertIsNone(run_pairs.cpu_snapshot(3)["sibling_times"])
+        with patch.object(run_pairs, "sibling_cpus", return_value={2}), patch.object(
+                run_pairs, "cpu_times", side_effect=OSError):
+            self.assertIsNone(run_pairs.cpu_snapshot(3)["sibling_times"])
+
+    def test_sibling_busy_uses_busiest_complete_cpu_and_rejects_resets(self):
+        common = dict(frequency_khz=None, interrupts=None, softirqs=None, frequency_transitions=None)
+        first = dict(common, sibling_times={2: (80, 50), 3: (100, 20)})
+        last = dict(common, sibling_times={2: (100, 70), 3: (140, 30)})
+        self.assertEqual(run_pairs.noise_summary(first, last)["smt_busy_percent"], 75)
+        self.assertIsNone(run_pairs.noise_summary(last, first)["smt_busy_percent"])
+        self.assertIsNone(run_pairs.noise_summary(common, first)["smt_busy_percent"])
+        del last["sibling_times"][2]
+        self.assertIsNone(run_pairs.noise_summary(first, last)["smt_busy_percent"])
+
     def test_interrupt_rows_follow_cpu_header_and_exclude_global_totals(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "interrupts"
@@ -43,7 +78,7 @@ class NoiseTest(unittest.TestCase):
 
 class ReferenceTest(unittest.TestCase):
     def setUp(self):
-        self.options = SimpleNamespace(cpu=4, rounds=[10], batch=None, samples=100, pairs=2,
+        self.options = SimpleNamespace(cpu=4, perf_window="controlled", rounds=[10], batch=None, samples=100, pairs=2,
                                        benchmark="bench", likwid="required", likwid_events="INS:C0,CYC:C1")
 
     def test_fixed_outer_cost_cancels_and_bad_counts_fail(self):
@@ -63,6 +98,28 @@ class ReferenceTest(unittest.TestCase):
                 execute.return_value.stderr = instructions + bad
                 with self.assertRaises(ValueError):
                     reference.perf_counts(["bench"], 100)
+
+    def test_reference_outliers_remain_in_absolute_percentiles(self):
+        observed = reference.robust_summary([-1, 0, 1, 2, 160.7])
+        self.assertEqual(observed["median"], 1)
+        self.assertEqual(observed["mad"], 1)
+        self.assertEqual(observed["p90_absolute"], 160.7)
+        self.assertEqual(observed["outliers"], [5])
+        self.assertEqual(reference.robust_summary([1, 1, 1, 2])["outliers"], [4])
+        self.assertEqual(reference.robust_summary([1, 1, 1])["outliers"], [])
+
+    @unittest.skipUnless(hasattr(reference.os, "pipe"), "requires pipes")
+    def test_control_requires_acknowledgement_and_closes_descriptors_on_failure(self):
+        with patch.object(reference, "execute") as execute:
+            execute.return_value.stdout = ""
+            with self.assertRaisesRegex(ValueError, "acknowledged"):
+                reference.perf_counts(["bench"], 100, "controlled")
+            args, kwargs = execute.call_args
+            self.assertIn("--control", args[0])
+            self.assertIn("-1", args[0])
+            for fd in kwargs["pass_fds"]:
+                with self.assertRaises(OSError):
+                    reference.os.fstat(fd)
 
     def test_marker_count_and_batch_must_match(self):
         with patch.object(reference, "execute") as execute:

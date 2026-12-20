@@ -6,6 +6,11 @@
 #include <likwid-marker.h>
 #endif
 
+#if defined(__linux__)
+#include <poll.h>
+#include <unistd.h>
+#endif
+
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -42,6 +47,34 @@ bool positive(std::string_view text, unsigned& value)
     const auto parsed = std::from_chars(text.data(), end, value);
     return parsed.ec == std::errc{} && parsed.ptr == end && value > 0;
 }
+
+#if defined(__linux__)
+// perf stat sends an acknowledgement only after changing the group's state.
+bool control(int command, int acknowledgement, std::string_view request)
+{
+    if (::write(command, request.data(), request.size()) != static_cast<ssize_t>(request.size()))
+        return false;
+    pollfd response{acknowledgement, POLLIN, 0};
+    char buffer[16];
+    if (::poll(&response, 1, 5000) != 1)
+        return false;
+    const auto size = ::read(acknowledgement, buffer, sizeof(buffer));
+    return size >= 3 && std::string_view(buffer, 3) == "ack";
+}
+#endif
+
+// The standalone benchmark owns the registry. Keep both probes out of the workload report.
+cyclemeter::DistributionSummary empty_batches(cyclemeter::Region& region)
+{
+    cyclemeter::reset();
+    for (unsigned i = 0; i < 128; ++i)
+    {
+        const auto begin = cyclemeter::begin_measurement();
+        cyclemeter::detail::end_batch(region, begin, 1);
+    }
+    const auto report = cyclemeter::collect_report();
+    return report.regions.empty() ? cyclemeter::DistributionSummary{} : report.regions.front().cycles;
+}
 }  // namespace
 
 int main(int argc, char** argv)
@@ -51,12 +84,13 @@ int main(int argc, char** argv)
     const std::string_view mode = argc > 3 ? argv[3] : "measure";
     unsigned batch = 1;
     const bool automatic = argc > 4 && std::string_view(argv[4]) == "auto";
-    if (argc > 5 || (argc > 4 && !automatic && !positive(argv[4], batch)) || batch > 65536 ||
+    if ((mode == "controlled" ? argc != 7 : argc > 5) ||
+        (argc > 4 && !automatic && !positive(argv[4], batch)) || batch > 65536 ||
         (argc > 1 && !positive(argv[1], rounds)) || (argc > 2 && !positive(argv[2], samples)) ||
         samples > 1'000'000)
     {
         std::cerr << "usage: cyclemeter_accuracy [rounds [samples (1..1000000) "
-                     "[measure|split|plain|likwid|calibrate [batch|auto]]]]\n";
+                     "[measure|split|frequency|plain|likwid|calibrate [batch|auto]]]]\n";
         return 2;
     }
     if (mode == "capabilities")
@@ -72,7 +106,7 @@ int main(int argc, char** argv)
         std::cout << "perf-only\n";
         return 0;
     }
-    // perf stat includes warm-up. Keep its work independent of the tested number of rounds.
+    // In process-wide mode perf also counts this fixed warm-up.
     for (int warmup = 0; warmup < 100; ++warmup)
         workload(1000);
     if (automatic || mode == "calibrate")
@@ -88,12 +122,30 @@ int main(int argc, char** argv)
             run_batch(rounds, batch);
         return 0;
     }
+    const auto work = [&] { run_batch(rounds, batch); };
+#if defined(__linux__)
+    if (mode == "controlled")
+    {
+        cyclemeter::warm_up(work);
+        unsigned command = 0, ack = 0;
+        if (!positive(argv[5], command) || !positive(argv[6], ack) ||
+            !control(static_cast<int>(command), static_cast<int>(ack), "enable\n"))
+            return 2;
+        for (unsigned i = 0; i < samples; ++i)
+            run_batch(rounds, batch);
+        if (!control(static_cast<int>(command), static_cast<int>(ack), "disable\n"))
+            return 2;
+        std::cout << "window complete\n";
+        return 0;
+    }
+#endif
 #ifdef LIKWID_PERFMON
     if (mode == "likwid")
     {
         LIKWID_MARKER_INIT;
         LIKWID_MARKER_THREADINIT;
         LIKWID_MARKER_REGISTER("work");
+        cyclemeter::warm_up(work);
         const auto start = std::chrono::steady_clock::now();
         for (unsigned i = 0; i < samples; ++i)
         {
@@ -117,7 +169,7 @@ int main(int argc, char** argv)
         return 0;
     }
 #endif
-    if (mode != "measure" && mode != "split")
+    if (mode != "measure" && mode != "split" && mode != "frequency")
     {
         std::cerr << "unavailable benchmark mode: " << mode << '\n';
         return 2;
@@ -126,14 +178,14 @@ int main(int argc, char** argv)
     cyclemeter::Options options;
     options.events = {cyclemeter::HardwareEvent::cycles, cyclemeter::HardwareEvent::instructions};
     options.exact_samples_per_region = samples;
+    if (mode == "frequency")
+        options.events.push_back(cyclemeter::HardwareEvent::ref_cycles);
     if (mode == "split")
         options.kernel_events = options.events;
     cyclemeter::configure(options);
     auto& region = cyclemeter::region("work");
-    {
-        const cyclemeter::ScopedMeasurement warmup(region);
-        run_batch(rounds, batch);
-    }
+    const auto before = empty_batches(region);
+    const auto warmup = cyclemeter::warm_up(work);
     cyclemeter::reset();
     const auto start = std::chrono::steady_clock::now();
     for (unsigned i = 0; i < samples; ++i)
@@ -143,7 +195,15 @@ int main(int argc, char** argv)
         cyclemeter::detail::end_batch(region, begin, batch);
     }
     const auto elapsed = std::chrono::steady_clock::now() - start;
+    auto report = cyclemeter::collect_report();
+    const auto after = empty_batches(region);
+    if (report.regions.size() != 1)
+        return 2;
+    auto& diagnostics = report.regions.front().benchmark.emplace();
+    diagnostics.warmup_windows = warmup.windows;
+    diagnostics.warmup_stable = warmup.stable;
+    diagnostics.calibrate(before, after);
     std::cerr << "wall ns per batch " << std::chrono::duration<double, std::nano>(elapsed).count() / samples
               << '\n';
-    cyclemeter::write_json_report(std::cout, cyclemeter::collect_report());
+    cyclemeter::write_json_report(std::cout, report);
 }

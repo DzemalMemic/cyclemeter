@@ -242,8 +242,27 @@ How to read it:
 | `incomplete` | Retained batches have mixed sizes or a measured batch threw an exception. |
 | `insufficient` | Fewer than 100 valid latency samples remain. |
 | `incomplete` | Any invalid timestamp, failed counter read, counter coverage gap or requested primary or kernel event with fewer readings than eligible samples. |
+| `incomplete` | A benchmark measuring primary cycles has fewer than 100 residual cycle readings in either calibration window. |
+| `below_resolution` | The benchmark median falls below the estimated minimum batch cost described below. |
+| `noisy` | Benchmark warm-up reached its limit without converging. |
 | `noisy` | More than 1% of measured executions were interrupted, or latency or measured primary cycles have a nonpositive median or p90 above 1.25 times the median. |
 | `stable` | None of the above. |
+
+Each latency and cycle distribution includes a conservative 95% interval for its population median.
+JSON `median_ci95` holds the two endpoints in the same units as the distribution. It is `null`
+below six samples. C++ exposes `median_low` and `median_high` when `samples >= 6`.
+For n observations the lower one-based rank is `max(1, ceil(n/2 - sqrt(n*ln(40)/2)))`.
+The upper rank is `n+1` minus the lower rank. This uses a Hoeffding bound on the two binomial tails,
+with the observed extremes for small samples. Histogram intervals extend to the outer bucket
+edges within the observed range. Coverage assumes independent, identically distributed samples.
+Successive measurements can share cache and scheduler effects. Use independent paired runs
+for regression decisions. The interval describes sampling uncertainty and cannot detect systematic bias.
+
+Exact distributions also report median absolute deviation (`mad`) and an `outliers` count.
+Both medians use nearest rank. A value is flagged when its absolute deviation exceeds
+`3.5 * 1.4826 * MAD`. With zero MAD, every value different from the median is flagged.
+The original values remain in all statistics. In histogram mode both JSON fields are `null`.
+Check `percentiles_exact` before using their C++ values.
 
 This is a diagnostic for repeated work of similar cost. Variable inputs can legitimately look noisy.
 A stable result does not establish absolute accuracy. Inspect kernel distributions separately.
@@ -291,11 +310,18 @@ cyclemeter::configure(options);
 | Event | Counts |
 | --- | --- |
 | `cycles`, `instructions` | Processor cycles and instructions of the thread, in user mode. |
+| `ref_cycles` | Reference cycles from Linux `PERF_COUNT_HW_REF_CPU_CYCLES`, independent of frequency scaling where supported. |
 | `branches`, `branch_misses` | Branches executed, and those the processor predicted wrongly. |
 | `cache_references`, `cache_misses` | Memory accesses that reached the last-level cache, and those it could not serve. |
 | `l1_data_misses`, `l1_instruction_misses` | Reads that missed the first-level data or instruction cache. |
 | `data_tlb_misses`, `instruction_tlb_misses` | Address translations that missed the TLB. |
 | `frontend_stall_cycles` | Cycles in which the processor could not supply instructions to execute. |
+
+To observe frequency effects, request `HardwareEvent::cycles` and `HardwareEvent::ref_cycles`
+together. They share a counter group. Compare their mean-count ratio across runs with matching
+coverage and a positive reference count. The text report shows this ratio for primary events.
+It is a relative measure over the counting window. It cannot identify every transition or
+establish the physical clock speed of a virtual CPU. An unavailable event has zero samples.
 
 Cycles are reported with percentiles, the others with minimum, mean and maximum. An event the processor or
 hypervisor does not offer is reported as "not measured". Fewer events make each measurement cheaper. All threads
@@ -418,6 +444,7 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | `--pair BEFORE AFTER` | Add an independent pair. Repeated comparisons require at least six pairs including the first two positional files. |
 | `--max-interrupted-percent PERCENT` | Limit interrupted executions as a share of all measured executions before filtering. Skipped executions do not count. Uses the eligible count and actual discards, falling back to the filter setting for older reports. |
 | `--require-stable` | Require a `stable` quality rating for each selected region on both sides. |
+| `--max-smt-busy PERCENT` | Require the busiest visible sibling CPU to stay within this utilization limit for each run. |
 | `--max-interrupts COUNT` | Limit the selected CPU's interrupt delta for each process run. Softirqs are tracked separately. |
 | `--max-frequency-change PERCENT` | Limit the absolute percentage change from start to end frequency for each process run. |
 | `--report-only` | Print regressions and coverage problems without failing an otherwise readable comparison. |
@@ -482,6 +509,18 @@ elapsed time, pair, position, side and executable SHA-256. The hash covers the e
 Keep the input, scripts, linked libraries and build settings fixed. A failed run leaves partial
 reports in place and returns 2.
 
+Both the paired runner and the reference script accept `--cpu auto`. They sample `/proc/stat`
+for 250 ms and choose one allowed CPU with the lowest combined busy percentage of that CPU
+and its visible SMT siblings. Ties favour lower individual load and then lower CPU number.
+The choice stays fixed across pairs. Missing topology permits selection by individual load.
+For comparisons across separate invocations, pin the same explicit CPU in both.
+
+`environment.host.smt_siblings` lists the other logical CPUs sharing the core according to
+Linux topology. `run.noise.smt_busy_percent` is their highest busy percentage during the run.
+Idle and I/O wait are counted as idle. Steal time counts as unavailable. Hidden topology,
+no visible siblings or an insufficient sampling interval produces `null`. A guest sees only
+the topology exposed by the hypervisor. Activity can include unrelated processes.
+
 The runner records `run.noise` outside the measured code. It reads the selected CPU's
 `/proc/interrupts` and `/proc/softirqs` columns before and after each command. Deltas cover
 the whole process lifetime and include unrelated activity on that CPU. They cannot identify
@@ -518,15 +557,29 @@ to the compiler and make sure repetition is safe. Restore any required input sta
 ```cpp
 auto& block = cyclemeter::region("work");
 auto operation = [&] { do_work(); };
-const auto batch = cyclemeter::choose_batch_size(operation);
+const auto plan = cyclemeter::plan_batch(operation);
+const auto batch = plan.size;
+const auto warmup = cyclemeter::warm_up([&] {
+    for (unsigned i = 0; i < batch; ++i)
+        operation();
+});
+// Inspect plan.target_reached, plan.stable and warmup.stable before trusting the run.
 for (unsigned sample = 0; sample < 2000; ++sample)
     cyclemeter::measure_batch(block, batch, operation);
 ```
 
 Calibration times five trials per size using a steady clock, starting at one operation and doubling
-up to the limit. It returns the first size whose median reaches the target, or the limit if reached
-first. The optional second and third arguments default to 10 microseconds and 65,536 operations.
-The target and limit must be positive. Calibration has no measurement markers of its own.
+up to the limit. A stable trial group has a positive median and a difference between its fourth
+and second sorted times of at most 5% of that median. Once the median reaches the target, noisy
+groups continue doubling until stable, at eight target durations or at the size limit.
+`plan_batch` returns the size, target status and stability. `choose_batch_size` returns the size alone.
+The target and limit default to 10 microseconds and 65,536 operations. Both must be positive.
+
+`warm_up` takes a callable for a whole batch. Each window times five batches. It stops when the
+last three window medians are positive and within 3% of the smallest, or at the window limit
+(default 20, must be positive). Inspect `windows` and `stable` in the result. All calibration and
+warm-up calls execute the supplied code outside the helper's recording loop. Restore input state
+before recording. Repeated work can change cache locality and branch prediction.
 Each measured batch contributes at most one sample. Divide the batch mean by
 `operations_per_sample` for mean cost per operation, including loop overhead. Batch percentiles
 describe whole batches and cannot recover individual tail latencies.
@@ -542,8 +595,19 @@ rejects such regions and mismatched sizes. Older reports default to one operatio
 `cyclemeter_accuracy [rounds [samples [mode [batch|auto]]]]` defaults to 1,000 rounds per
 operation, 2,000 samples (up to 1,000,000), mode `measure` and batch size one. `auto` calibrates
 the batch size. `calibrate` prints the size for reuse. `measure` requests user cycles and instructions,
-`split` adds independent kernel counts and `plain` runs without markers. The arithmetic workload
+`split` adds independent kernel counts, `frequency` requests reference cycles alongside user cycles
+and instructions, and `plain` runs without markers. The arithmetic workload
 does not exercise kernel costs. Use a system call workload for those.
+
+For example, run `taskset -c 4 "$bench" 1000 2000 frequency auto` to check reference counter support.
+The standalone benchmark warms up the selected batch and collects 128 empty measurements on each
+side of the workload. `region.benchmark` contains warm-up status, the two residual median costs in
+cycles after ordinary compensation, and `minimum_reliable_cycles`. The threshold is 20 times
+the larger residual p90 with a one-cycle floor before multiplication. This budgets 5% for residual
+instrument cost. It is a heuristic per batch. No second subtraction takes place. Missing calibration
+values are `null`. For `below_resolution`, increase the batch size and repeat. Normal application
+measurements do not run these extra probes. Applications can attach `BenchmarkDiagnostics` to a
+region report using their own warm-up and empty-window summaries.
 
 The Linux reference script needs Python 3, `perf stat` and permission to count user events.
 Repeat `--cpu` and `--rounds` to test CPUs and workload sizes sequentially. Use available CPU IDs.
@@ -555,15 +619,22 @@ python3 benchmarks/perf_reference.py "$bench" --cpu 4 --cpu 6 --pairs 12 --sampl
 
 For each CPU and size R, the script calibrates one common batch size B or uses `--batch B`.
 It measures R and 2R rounds with the same number of batches, alternating the order between
-pairs. Each tool runs the same batch function in a separate process. Grouped `perf stat` counts
-the entire plain process with `instructions:u` and `cycles:u`. The other tools measure marked batches.
+pairs. Each tool runs the same batch function in a separate process. Grouped `perf stat` uses
+`instructions:u` and `cycles:u`. By default, `--perf-window controlled` starts with counters disabled.
+After warm-up the child requests enable and disable around the batch loop using `perf stat --control`
+and waits up to five seconds per acknowledgement. Failure stops the comparison. Some control
+instructions still fall inside the window. Use `--perf-window process` for older binaries or perf
+versions. This counts the entire plain process including its fixed warm-up. The other tools use markers.
 For each tool, `(mean count per batch at 2R - mean count per batch at R) / B` estimates the
 incremental cost of R extra rounds per operation. Fixed warm-up, outer loop and marker costs cancel
 to the extent that they repeat. This does not estimate the absolute cost of one short call.
 
 For each event, the script reports the median signed and median absolute percentage difference
-relative to each reference. `--output` saves a new JSON file with per-CPU settings, paired readings,
-noise diagnostics and incremental counts. Missing or multiplexed perf counts, non-increasing
+relative to each reference, the p90 absolute difference, the MAD of signed differences in percentage
+points and flagged one-based pair numbers. The flag rule matches the distribution rule above, using
+the average of the two middle observations for even pair counts. A stable individual run can still
+belong to an anomalous pair. `--output` saves a new JSON file with per-CPU settings, paired readings,
+noise diagnostics, incremental counts and summaries including the largest absolute difference. Missing or multiplexed perf counts, non-increasing
 counts, inconsistent counter access, migrations, counter or timestamp failures, incomplete event
 coverage and fewer than 95% retained Cyclemeter batches fail the comparison. Inspect the saved
 quality labels and interruptions. Noisy pairs remain visible. Run-to-run load and the different

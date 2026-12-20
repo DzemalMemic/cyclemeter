@@ -320,6 +320,8 @@ def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
     parser.add_argument("--require-stable", action="store_true", help="require stable quality for each selected region")
     parser.add_argument("--max-frequency-change", type=percentage, metavar="PERCENT",
                         help="limit the absolute change in reported CPU frequency during each run")
+    parser.add_argument("--max-smt-busy", type=coverage_percentage, metavar="PERCENT",
+                        help="limit the busiest visible sibling CPU during each run")
     parser.add_argument("--max-interrupts", type=int, metavar="COUNT",
                         help="limit CPU interrupt counts per run, excluding softirqs")
     options = parser.parse_args(arguments)
@@ -338,6 +340,7 @@ def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argpar
                                  worker_regions(baseline_report), worker_regions(candidate_report))
     for side, report in (("baseline", baseline_report), ("candidate", candidate_report)):
         for metric, limit in (("frequency_change_percent", options.max_frequency_change),
+                              ("smt_busy_percent", options.max_smt_busy),
                               ("interrupts", options.max_interrupts)):
             if limit is None:
                 continue

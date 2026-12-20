@@ -84,6 +84,11 @@ std::string to_json(const DistributionSummary& summary)
            ", \"mean\": " + number(summary.mean) + ", \"median\": " + number(summary.median) +
            ", \"p90\": " + number(summary.p90) + ", \"p99\": " + number(summary.p99) +
            ", \"maximum\": " + number(summary.maximum) +
+           ", \"mad\": " + (summary.percentiles_exact ? number(summary.mad) : "null") +
+           ", \"outliers\": " + (summary.percentiles_exact ? std::to_string(summary.outliers) : "null") +
+           ", \"median_ci95\": " +
+           (summary.samples >= 6 ? "[" + number(summary.median_low) + ", " + number(summary.median_high) + "]"
+                                 : "null") +
            ", \"percentiles_exact\": " + (summary.percentiles_exact ? "true" : "false") + "}";
 }
 
@@ -185,8 +190,20 @@ void write_environment(std::ostream& out, const Environment& environment)
 
 void write_region(std::ostream& out, const RegionReport& region)
 {
-    out << "    {\n"
-        << "      \"name\": " << json_string(region.name) << ",\n"
+    out << "    {\n";
+    if (region.benchmark)
+    {
+        const auto& b = *region.benchmark;
+        out << "      \"benchmark\": {\"warmup_windows\": " << b.warmup_windows
+            << ", \"warmup_stable\": " << (b.warmup_stable ? "true" : "false")
+            << ", \"empty_cycles_before\": "
+            << (b.minimum_reliable_cycles != 0.0 ? number(b.before_cycles) : "null")
+            << ", \"empty_cycles_after\": "
+            << (b.minimum_reliable_cycles != 0.0 ? number(b.after_cycles) : "null")
+            << ", \"minimum_reliable_cycles\": "
+            << (b.minimum_reliable_cycles != 0.0 ? number(b.minimum_reliable_cycles) : "null") << "},\n";
+    }
+    out << "      \"name\": " << json_string(region.name) << ",\n"
         << "      \"operations_per_sample\": " << region.operations_per_sample << ",\n"
         << "      \"quality\": " << json_string(region.quality()) << ",\n"
         << "      \"cpu_observations\": " << region.cpu_observations << ",\n"

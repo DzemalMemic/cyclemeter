@@ -38,6 +38,7 @@ enum class HardwareEvent : std::uint8_t
     data_tlb_misses,
     instruction_tlb_misses,
     frontend_stall_cycles,
+    ref_cycles,  ///< reference cycles, independent of frequency scaling when supported
 };
 
 /// A thread counts at most this many events at once: processors have few counters, often six.

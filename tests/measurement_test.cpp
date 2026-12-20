@@ -50,6 +50,28 @@ TEST_F(MeasurementTest, BatchCalibrationIsBoundedAndOnlyTheBatchIsRecorded)
     EXPECT_EQ(measured("batch").operations_per_sample, size);
 }
 
+TEST_F(MeasurementTest, BatchTrialsAndWarmupRespectNoiseAndWorkLimits)
+{
+    using Tick = std::chrono::steady_clock::duration;
+    EXPECT_TRUE(detail::stable_trials({Tick(1), Tick(98), Tick(100), Tick(103), Tick(200)}));
+    EXPECT_FALSE(detail::stable_trials({Tick(1), Tick(98), Tick(100), Tick(104), Tick(200)}));
+    EXPECT_FALSE(detail::stable_trials({}));
+    EXPECT_TRUE(detail::warmup_converged({Tick(50), Tick(51), Tick(50)}));
+    EXPECT_FALSE(detail::warmup_converged({Tick(52), Tick(50), Tick(50)}));
+    EXPECT_TRUE(detail::warmup_converged({Tick(103), Tick(102), Tick(100)}));
+    EXPECT_FALSE(detail::warmup_converged({}));
+    unsigned calls = 0;
+    const auto work = [&] { ++calls; };
+    EXPECT_THROW(warm_up(work, 0), std::invalid_argument);
+    const auto warmup = warm_up(work, 2);
+    EXPECT_EQ(calls, 10U);
+    EXPECT_FALSE(warmup.stable);
+    EXPECT_EQ(warmup.windows, 2U);
+    const auto plan = plan_batch(work, std::chrono::hours(1), 3);
+    EXPECT_EQ(plan.size, 3U);
+    EXPECT_FALSE(plan.target_reached);
+}
+
 TEST_F(MeasurementTest, InconsistentAndFailedBatchesCannotBeCompared)
 {
     keep_interrupted_samples();

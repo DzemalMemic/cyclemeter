@@ -38,6 +38,9 @@ public:
     /// The value below which the given fraction of the recorded values lies; 0 when nothing was recorded.
     std::uint64_t value_at_quantile(double quantile) const noexcept;
 
+    /// Outer endpoint of the bucket containing the one-based order statistic.
+    std::uint64_t rank_bound(std::uint64_t rank, bool upper) const noexcept;
+
     /// Without a branch, so that recording costs the same number of instructions for every value: a block
     /// that encloses other measurements has that cost taken out as a constant.
     static constexpr std::size_t bucket_of(std::uint64_t value) noexcept

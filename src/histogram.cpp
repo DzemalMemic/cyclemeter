@@ -44,6 +44,25 @@ void Histogram::clear() noexcept
     m_exact_count.store(0, std::memory_order_release);
 }
 
+std::uint64_t Histogram::rank_bound(std::uint64_t rank, bool upper) const noexcept
+{
+    for (std::size_t bucket = 0; bucket < kBucketCount; ++bucket)
+    {
+        const auto count = m_buckets[bucket].load();
+        if (count < rank)
+        {
+            rank -= count;
+            continue;
+        }
+        if (bucket < 2 * kBucketsPerOctave)
+            return bucket;
+        const auto width = std::uint64_t{1} << ((bucket >> kPrecisionBits) - 1);
+        const auto first = typical_value_of(bucket) - width / 2;
+        return upper ? first + (width - 1) : first;
+    }
+    return 0;
+}
+
 std::uint64_t Histogram::value_at_quantile(double quantile) const noexcept
 {
     std::uint64_t recorded = 0;

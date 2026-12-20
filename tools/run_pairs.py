@@ -15,6 +15,76 @@ import sys
 import time
 
 
+def parse_cpu_list(text):
+    result = set()
+    for part in text.strip().split(","):
+        bounds = part.split("-")
+        if len(bounds) > 2 or not all(value.isdigit() for value in bounds):
+            raise ValueError("invalid CPU list")
+        start, end = int(bounds[0]), int(bounds[-1])
+        if start > end:
+            raise ValueError("reversed CPU range")
+        result.update(range(start, end + 1))
+    return result
+
+
+def sibling_cpus(cpu):
+    path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
+    try:
+        return parse_cpu_list(path.read_text()) - {cpu}
+    except (OSError, ValueError):
+        return None
+
+
+def cpu_times():
+    result = {}
+    for line in Path("/proc/stat").read_text().splitlines():
+        fields = line.split()
+        if fields and fields[0].startswith("cpu") and fields[0][3:].isdigit() and len(fields) >= 9:
+            times = [int(field) for field in fields[1:9]]
+            # Guest time is already included in user/nice. Steal counts as unavailable time.
+            result[int(fields[0][3:])] = (sum(times), times[3] + times[4])
+    return result
+
+
+def busy_percentages(start, end):
+    result = {}
+    for cpu in start.keys() & end.keys():
+        total = end[cpu][0] - start[cpu][0]
+        idle = end[cpu][1] - start[cpu][1]
+        if total > 0 and 0 <= idle <= total:
+            result[cpu] = 100 * (total - idle) / total
+    return result
+
+
+def select_cpu(allowed, loads, siblings):
+    scores = []
+    for cpu in allowed:
+        family = {cpu} | (siblings.get(cpu) or set())
+        if family <= loads.keys():
+            scores.append((sum(loads[index] for index in family), loads[cpu], cpu))
+    if not scores:
+        raise ValueError("no CPU has a complete utilization sample")
+    return min(scores)[-1]
+
+
+def resolve_cpu(value):
+    if not hasattr(os, "sched_getaffinity"):
+        raise ValueError("Linux CPU affinity required")
+    allowed = os.sched_getaffinity(0)
+    if value == "auto":
+        siblings = {cpu: sibling_cpus(cpu) for cpu in allowed}
+        start = cpu_times()
+        time.sleep(0.25)
+        cpu = select_cpu(allowed, busy_percentages(start, cpu_times()), siblings)
+        print(f"Selected CPU {cpu} from a 250 ms utilization sample", file=sys.stderr)
+        return cpu
+    cpu = int(value)
+    if cpu not in allowed:
+        raise ValueError("select a Linux CPU in the current affinity mask")
+    return cpu
+
+
 def host_info(cpu):
     for block in Path("/proc/cpuinfo").read_text().split("\n\n"):
         fields = dict(line.split(":", 1) for line in block.splitlines() if ":" in line)
@@ -24,7 +94,8 @@ def host_info(cpu):
     else:
         raise ValueError(f"no CPU {cpu} in /proc/cpuinfo")
     governor = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_governor")
-    return {"cpu": cpu, "model": fields.get("model name", platform.machine()),
+    siblings = sibling_cpus(cpu)
+    return {"cpu": cpu, "smt_siblings": sorted(siblings) if siblings is not None else None, "model": fields.get("model name", platform.machine()),
             "kernel": platform.release(), "machine": platform.machine(),
             "hypervisor_flag": "hypervisor" in fields.get("flags", "").split(),
             "governor": governor.read_text().strip() if governor.exists() else None}
@@ -56,7 +127,14 @@ def cpu_snapshot(cpu):
         except (OSError, ValueError):
             return None
 
-    return {"frequency_khz": read_counter("scaling_cur_freq"),
+    siblings = sibling_cpus(cpu)
+    try:
+        times = cpu_times() if siblings else {}
+    except (OSError, ValueError):
+        times = {}
+    sibling_times = {i: times[i] for i in siblings} if siblings and siblings <= times.keys() else None
+    return {"sibling_times": sibling_times,
+            "frequency_khz": read_counter("scaling_cur_freq"),
             "frequency_transitions": read_counter("stats/total_trans"),
             "interrupts": interrupt_count("/proc/interrupts", cpu),
             "softirqs": interrupt_count("/proc/softirqs", cpu)}
@@ -66,6 +144,12 @@ def noise_summary(start, end):
     first, last = start["frequency_khz"], end["frequency_khz"]
     result = {"start_khz": first, "end_khz": last,
               "frequency_change_percent": 100 * abs(last - first) / first if first and last else None}
+    first_times, last_times = start.get("sibling_times"), end.get("sibling_times")
+    result["smt_busy_percent"] = None
+    if first_times and last_times and first_times.keys() == last_times.keys():
+        loads = busy_percentages(first_times, last_times)
+        if loads.keys() == first_times.keys():
+            result["smt_busy_percent"] = max(loads.values())
     for name in ("interrupts", "softirqs", "frequency_transitions"):
         a, b = start[name], end[name]
         result[name] = b - a if a is not None and b is not None and b >= a else None
@@ -73,8 +157,7 @@ def noise_summary(start, end):
 
 
 def run(options):
-    if not hasattr(os, "sched_getaffinity") or options.cpu not in os.sched_getaffinity(0):
-        raise ValueError("select a Linux CPU in the current affinity mask")
+    options.cpu = resolve_cpu(options.cpu)
     if options.pairs < 6:
         raise ValueError("at least 6 pairs are required")
     commands = {"before": shlex.split(options.before), "after": shlex.split(options.after)}
@@ -116,7 +199,7 @@ def run(options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--cpu", required=True, type=int)
+    parser.add_argument("--cpu", required=True, help="logical CPU number or auto")
     parser.add_argument("--pairs", type=int, default=12)
     parser.add_argument("--timeout", type=int, default=300, help="seconds per command")
     parser.add_argument("--output", required=True, type=Path, help="new directory for all JSON reports")

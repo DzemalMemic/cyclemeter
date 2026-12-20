@@ -82,6 +82,16 @@ TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
     EXPECT_EQ(report.all_latency_ns.samples, 1U);
 }
 
+TEST(SplitCountersTest, ReferenceCyclesAreDistinctAndHaveTheRequestedScope)
+{
+    const auto attr = detail::perf_attributes(HardwareEvent::ref_cycles, false, detail::PerfScope::user_only);
+    EXPECT_EQ(attr.type, static_cast<unsigned>(PERF_TYPE_HARDWARE));
+    EXPECT_EQ(attr.config, static_cast<std::uint64_t>(PERF_COUNT_HW_REF_CPU_CYCLES));
+    EXPECT_TRUE(attr.exclude_kernel);
+    EXPECT_FALSE(attr.exclude_user);
+    EXPECT_FALSE(attr.pinned);
+}
+
 TEST(SplitCountersTest, LinuxEventsUseIndependentPrivilegeFiltersInTheSameGroup)
 {
     using detail::PerfScope;

@@ -106,7 +106,12 @@ void write_distribution(std::ostream& out, const std::string& label, const Distr
         .field("max", grouped(summary.maximum))
         .field("mean", grouped(summary.mean, 1));
     if (summary.percentiles_exact)
-        line.note("(exact percentiles)");
+        line.note("(exact percentiles)")
+            .note("MAD " + grouped(summary.mad, 2))
+            .note("outliers " + grouped(summary.outliers));
+    if (summary.samples >= 6)
+        line.note("median 95% CI [" + grouped(summary.median_low, 2) + ", " +
+                  grouped(summary.median_high, 2) + "]");
 }
 
 /// What an event means next to another one, such as misses as a share of all branches; empty when the
@@ -121,6 +126,10 @@ std::string relation_to_other_events(const RegionReport& region, const EventSumm
 
     switch (summary.event)
     {
+        case HardwareEvent::ref_cycles:
+            if (summary.range.samples == region.cycles.samples && summary.range.mean > 0)
+                return grouped(region.cycles.mean / summary.range.mean, 3) + " cycles per reference cycle";
+            return "";
         case HardwareEvent::instructions:
             return region.cycles.mean > 0 ? grouped(summary.range.mean / region.cycles.mean, 2) + " per cycle"
                                           : "";
@@ -222,6 +231,18 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
         out << region.cpu_migrations << " in " << region.cpu_observations << " observations\n";
     else
         out << "unavailable\n";
+    if (region.benchmark)
+    {
+        const auto& b = *region.benchmark;
+        Line line(out, "benchmark");
+        line.note("warm-up windows " + std::to_string(b.warmup_windows))
+            .note(b.warmup_stable ? "converged" : "limit reached");
+        if (b.minimum_reliable_cycles != 0.0)
+            line.note("empty cycles before/after " + grouped(b.before_cycles) + "/" + grouped(b.after_cycles))
+                .note("minimum reliable cycles " + grouped(b.minimum_reliable_cycles));
+        else
+            line.note("cycle calibration unavailable");
+    }
     if (region.counter_schedule_changes || region.instrument_disturbances || region.counter_read_failures ||
         region.counter_coverage_gaps || region.invalid_timestamps)
     {

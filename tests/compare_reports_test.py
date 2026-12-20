@@ -122,6 +122,14 @@ class CompareReportsTest(unittest.TestCase):
             self.assertTrue(compare_reports.evaluate_pair(other, report, options)[1])
             self.assertTrue(compare_reports.evaluate_pair(report, other, options)[1])
 
+    def test_smt_guard_requires_complete_sibling_activity(self):
+        options = compare_reports.parse_arguments(["a", "b", "--max-smt-busy", "10"])
+        report = dict(regions=[region("parse", 100, 100)], run=dict(noise=dict(smt_busy_percent=10)))
+        self.assertFalse(compare_reports.evaluate_pair(report, report, options)[1])
+        for value in (None, -1, 11):
+            other = dict(report, run=dict(noise=dict(smt_busy_percent=value)))
+            self.assertTrue(compare_reports.evaluate_pair(report, other, options)[1])
+
     def test_actual_discard_count_takes_priority_over_current_policy(self):
         sample = dict(region("parse", 1000, 400), counter_eligible_samples=100, interrupted_samples=10,
                       discarded_samples=5)

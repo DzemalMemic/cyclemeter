@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,12 +41,30 @@ struct DistributionSummary
     double p99 = 0;
     double maximum = 0;
     bool percentiles_exact = false;
+    /// Median absolute deviation and flagged observations, available with exact percentiles.
+    double mad = 0;
+    std::uint64_t outliers = 0;
+    /// Conservative 95% median interval for independent samples, available from six observations.
+    double median_low = 0;
+    double median_high = 0;
 };
 
 struct EventSummary
 {
     HardwareEvent event = HardwareEvent::cycles;
     RangeSummary range;
+};
+
+/// Residual empty-batch cost after normal compensation. Only set by benchmark callers.
+struct BenchmarkDiagnostics
+{
+    unsigned warmup_windows = 0;
+    bool warmup_stable = false;
+    double before_cycles = 0;
+    double after_cycles = 0;
+    double minimum_reliable_cycles = 0;
+
+    void calibrate(const DistributionSummary& before, const DistributionSummary& after);
 };
 
 struct RegionReport
@@ -94,6 +113,7 @@ struct RegionReport
     std::uint32_t operations_per_sample = 1;
     std::uint64_t cpu_migrations = 0;
     std::uint64_t cpu_observations = 0;
+    std::optional<BenchmarkDiagnostics> benchmark = std::nullopt;
 };
 
 /// What one begin/end pair costs by itself. It is measured once per thread and subtracted from every sample.

@@ -1,4 +1,5 @@
 #include "support.h"
+#include "statistics.h"
 
 #include <cyclemeter/cyclemeter.h>
 #include <cyclemeter/report.h>
@@ -123,9 +124,79 @@ TEST(ReportTest, QualityChecksCoverageInterruptionsAndSpread)
     EXPECT_EQ(block.quality(), "incomplete");
 }
 
+TEST(ReportTest, ExactSpreadPreservesSpikesAndScalesTheInterval)
+{
+    detail::Distribution data(7);
+    for (const auto value : {90U, 95U, 99U, 100U, 102U, 105U, 500U})
+        data.record(value);
+    const auto stats = detail::summarize_distribution(data.tally, data.histogram, 0.5);
+    EXPECT_EQ(stats.samples, 7U);
+    EXPECT_EQ(stats.median, 50);
+    EXPECT_EQ(stats.mad, 2.5);
+    EXPECT_EQ(stats.outliers, 1U);
+    EXPECT_EQ(stats.median_low, 45);
+    EXPECT_EQ(stats.median_high, 250);
+    EXPECT_EQ(stats.maximum, 250);
+    Report report;
+    report.regions.emplace_back().latency_ns = stats;
+    EXPECT_TRUE(contains(as_json(report), R"("median_ci95": [45, 250])"));
+    EXPECT_TRUE(contains(as_text(report), "MAD 2.50"));
+}
+
+TEST(ReportTest, ZeroMadAndHistogramFallbackDoNotHideMissingEvidence)
+{
+    detail::Distribution data(6);
+    for (int i = 0; i < 5; ++i)
+        data.record(101);
+    Report report;
+    auto& region = report.regions.emplace_back();
+    region.latency_ns = detail::summarize_distribution(data.tally, data.histogram);
+    EXPECT_TRUE(contains(as_json(report), R"("median_ci95": null)"));
+    data.record(102);
+    const auto exact = detail::summarize_distribution(data.tally, data.histogram);
+    EXPECT_EQ(exact.mad, 0);
+    EXPECT_EQ(exact.outliers, 1U);
+    for (unsigned i = 0; i < 94; ++i)
+        data.record(103 + i);
+    region.latency_ns = detail::summarize_distribution(data.tally, data.histogram);
+    EXPECT_FALSE(region.latency_ns.percentiles_exact);
+    EXPECT_TRUE(contains(as_json(report), R"("mad": null, "outliers": null)"));
+    EXPECT_LE(region.latency_ns.median_low, 133);
+    EXPECT_GE(region.latency_ns.median_high, 160);
+    EXPECT_GT(region.latency_ns.median_low, 101);
+    EXPECT_LT(region.latency_ns.median_high, 196);
+}
+
+TEST(ReportTest, BothCalibrationWindowsAndWarmupConstrainQuality)
+{
+    Report report;
+    auto& block = report.regions.emplace_back();
+    block.counter_eligible_samples = block.latency_ns.samples = block.cycles.samples = 100;
+    block.cycles.median = block.latency_ns.median = 399;
+    auto& diagnostics = block.benchmark.emplace();
+    diagnostics.warmup_stable = true;
+    DistributionSummary before, after;
+    before.samples = 100;
+    before.p90 = 10;
+    after.p90 = 20;
+    diagnostics.calibrate(before, after);
+    EXPECT_EQ(block.quality(), "incomplete");
+    after.samples = 100;
+    diagnostics.calibrate(before, after);
+    EXPECT_EQ(block.quality(), "below_resolution");
+    EXPECT_TRUE(contains(as_json(report), R"("minimum_reliable_cycles": 400)"));
+    block.cycles.median = 400;
+    EXPECT_EQ(block.quality(), "stable");
+    diagnostics.warmup_stable = false;
+    EXPECT_EQ(block.quality(), "noisy");
+    diagnostics.calibrate(after, before);
+    EXPECT_EQ(diagnostics.minimum_reliable_cycles, 400);
+}
+
 TEST(ReportTest, EventsHaveStableNames)
 {
     EXPECT_EQ(name_of(HardwareEvent::cycles), "cycles");
+    EXPECT_EQ(name_of(HardwareEvent::ref_cycles), "ref_cycles");
     EXPECT_EQ(name_of(HardwareEvent::branch_misses), "branch_misses");
     EXPECT_EQ(name_of(HardwareEvent::data_tlb_misses), "data_tlb_misses");
 }
