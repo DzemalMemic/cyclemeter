@@ -23,8 +23,6 @@ namespace cyclemeter::detail
 {
 class ThreadContext;
 
-inline constexpr std::size_t kCalibrationRegionCount = 2;
-
 /// How a thread reads its counters, what they cover and what a reading costs.
 struct InstrumentProfile
 {

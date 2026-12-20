@@ -4,7 +4,12 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import pathlib
+import shlex
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -42,6 +47,100 @@ class CompareReportsTest(unittest.TestCase):
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             status = compare_reports.main([baseline, candidate, *options])
         return status, output.getvalue()
+
+    def run_pairs(self, candidates, *options, environments=None):
+        args = []
+        for index, candidate in enumerate(candidates):
+            environment = environments[index] if environments else {}
+            original = dict(region("parse", 1000, 400), counter_eligible_samples=100)
+            before = self.write_report(f"before-{index}.json", [original], environment)
+            updated = {"counter_eligible_samples": 100, **candidate}
+            after = self.write_report(f"after-{index}.json", [updated], environment)
+            if index:
+                args.append("--pair")
+            args.extend([before, after])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            status = compare_reports.main([*args, *options])
+        return status, output.getvalue()
+
+    def test_repeated_pairs_use_the_interval_instead_of_one_outlier(self):
+        stable = region("parse", 1010, 400)
+        spike = region("parse", 2000, 1000)
+        status, output = self.run_pairs([stable] * 11 + [spike])
+        self.assertEqual(status, 0)
+        self.assertIn("OK", output)
+        self.assertEqual(compare_reports.median_interval(list(range(12))), (2, 5.5, 9))
+
+    def test_repeated_pairs_crossing_the_limit_are_inconclusive(self):
+        candidates = [region("parse", 1000, 400)] * 3 + [region("parse", 1020, 400)] * 3
+        status, output = self.run_pairs(candidates)
+        self.assertEqual(status, 3)
+        self.assertIn("INCONCLUSIVE", output)
+        self.assertIn("[+0.000%, +2.000%]", output)
+
+    def test_confirmed_regression_takes_priority_over_uncertain_cycles(self):
+        candidates = [region("parse", 1020, 400)] * 3 + [region("parse", 1020, 450)] * 3
+        status, output = self.run_pairs(candidates)
+        self.assertEqual(status, 1)
+        self.assertIn("REGRESSION", output)
+        self.assertIn("INCONCLUSIVE", output)
+        self.assertEqual(self.run_pairs(candidates, "--report-only")[0], 0)
+
+    def test_repeated_pairs_reject_backend_change_or_missing_data(self):
+        candidates = [region("parse", 1000, 400)] * 6
+        environments = [{"counter_access": "system_call"}] * 5 + [{"counter_access": "user_space"}]
+        status, output = self.run_pairs(candidates, environments=environments)
+        self.assertEqual(status, 2)
+        self.assertIn("counter_access", output)
+        for bad in (region("other", 1000, 400), region("parse", 1000, None),
+                    dict(region("parse", 1000, 400), counter_eligible_samples=200)):
+            self.assertEqual(self.run_pairs(candidates[:-1] + [bad], "--min-counter-coverage", "99")[0], 2)
+        self.assertEqual(self.run_pairs(candidates[:5])[0], 2)
+
+    def test_interrupted_limit_respects_the_filter_denominator(self):
+        sample = dict(region("parse", 1000, 400), counter_eligible_samples=100, interrupted_samples=10)
+        for discarded, expected in ((True, 0), (False, 2)):
+            environment = {"interrupted_samples_discarded": discarded}
+            status, _ = self.run_tool([sample], [sample], "--max-interrupted-percent", "9.5",
+                                      baseline_environment=environment, candidate_environment=environment)
+            self.assertEqual(status, expected)
+
+    @unittest.skipUnless(hasattr(os, "sched_getaffinity") and shutil.which("taskset"), "needs Linux taskset")
+    def test_runner_pins_alternates_and_preserves_pair_identity(self):
+        directory = pathlib.Path(self.directory.name)
+        cpu = min(os.sched_getaffinity(0))
+        script = directory / "emit report.py"
+        script.write_text(
+            "import json, os, sys\n"
+            "assert os.sched_getaffinity(0) == {int(sys.argv[1])}\n"
+            "with open(sys.argv[2], 'a') as log: log.write(sys.argv[3])\n"
+            "print(json.dumps({'environment': {}, 'regions': [{'name': 'work', 'events': "
+            "{'instructions': {'samples': 1, 'mean': int(sys.argv[4])}}}]}))\n",
+            encoding="utf-8",
+        )
+        order = directory / "order"
+        command = " ".join(shlex.quote(str(part)) for part in (sys.executable, script, cpu, order))
+        output = directory / "reports"
+        args = [sys.executable, str(TOOL.with_name("run_pairs.py")), "--cpu", str(cpu), "--pairs", "6",
+                "--output", str(output), command + " A 100", command + " B 102"]
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("REGRESSION", result.stdout)
+        self.assertEqual(order.read_text(), "ABBA" * 3)
+        report = json.loads((output / "002-after.json").read_text())
+        self.assertEqual(report["environment"]["host"]["cpu"], cpu)
+        self.assertEqual((report["run"]["pair"], report["run"]["position"]), (2, 1))
+        self.assertEqual(subprocess.run(args, capture_output=True).returncode, 2)
+        self.assertEqual(order.read_text(), "ABBA" * 3)
+
+    def test_repeated_pair_cannot_reuse_a_report_file(self):
+        before = self.write_report("before.json", [region("parse", 1000, 400)], {})
+        after = self.write_report("after.json", [region("parse", 1000, 400)], {})
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            status = compare_reports.main([before, after] + ["--pair", before, after] * 5)
+        self.assertEqual(status, 2)
+        self.assertIn("reused", error.getvalue())
 
     def test_identical_reports_pass(self):
         status, output = self.run_tool([region("parse", 1000, 400)], [region("parse", 1000, 400)])

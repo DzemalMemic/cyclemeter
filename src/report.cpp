@@ -79,7 +79,7 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     report.counter_read_failures = samples.counter_read_failures.load();
     report.counter_coverage_gaps = samples.counter_coverage_gaps.load();
     report.invalid_timestamps = samples.invalid_timestamps.load();
-    report.counter_eligible_samples = samples.counter_eligible_samples;
+    report.counter_eligible_samples = samples.counter_eligible_samples.load();
     report.latency_ns =
         summarize(samples.latency_ticks.tally, samples.latency_ticks.histogram, nanoseconds_per_tick);
     report.all_latency_ns = report.latency_ns;

@@ -69,20 +69,20 @@ TEST(RegionSamplesTest, OnlyTheCyclesSlotFeedsTheHistogram)
 
 TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
 {
-    const auto live = std::make_unique<RegionSamples>();
-    const auto snapshot = std::make_unique<RegionSamples>();
+    const auto live = std::make_unique<RegionSamples>(32, true);
+    const auto snapshot = std::make_unique<RegionSamples>(32, true);
     const Sample sample = sample_counting(kCountedSlots);
-    live->record(sample, kCyclesSlot);
+    live->record(sample, kCyclesSlot, kInstructionsSlot);
 
     std::atomic<bool> stop{false};
     std::atomic<bool> started{false};
     std::thread writer(
         [&]
         {
-            live->record(sample, kCyclesSlot);
+            live->record(sample, kCyclesSlot, kInstructionsSlot);
             started.store(true, std::memory_order_release);
             while (!stop.load(std::memory_order_relaxed))
-                live->record(sample, kCyclesSlot);
+                live->record(sample, kCyclesSlot, kInstructionsSlot);
         });
     while (!started.load(std::memory_order_acquire))
         std::this_thread::yield();
@@ -91,11 +91,16 @@ TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
     for (int attempt = 0; attempt < 500 && consistent; ++attempt)
     {
         snapshot->clear();
-        snapshot->merge(*live);
+        RegionCounterCoverage coverage;
+        snapshot->merge(*live, &coverage);
         const auto count = snapshot->latency_ticks.tally.count.load();
         const Tally& cycles = snapshot->counters[kCyclesSlot];
         consistent =
-            cycles.count.load() == count && cycles.sum.load() == count * sample.counters[kCyclesSlot];
+            coverage.eligible == count && coverage.latency == count &&
+            coverage.event_samples[kInstructionsSlot] == count && cycles.count.load() == count &&
+            cycles.sum.load() == count * sample.counters[kCyclesSlot] &&
+            snapshot->kernel_cycles_histogram->value_at_quantile(0.5) ==
+                Histogram::typical_value_of(Histogram::bucket_of(sample.counters[kInstructionsSlot]));
     }
     stop.store(true, std::memory_order_relaxed);
     writer.join();

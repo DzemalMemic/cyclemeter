@@ -389,6 +389,8 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | `--require-exact-cycles` | Require cycle percentiles computed from all samples in both reports. |
 | `--counter-scope primary\|kernel` | Select primary counters (default) or independent kernel-only counters. |
 | `--min-counter-coverage PERCENT` | Require this valid-sample percentage in both reports. The default rejects a decrease wherever coverage is known. |
+| `--pair BEFORE AFTER` | Add an independent pair. Repeated comparisons require at least six pairs including the first two positional files. |
+| `--max-interrupted-percent PERCENT` | Limit interrupted executions as a share of all measured executions before filtering. Skipped executions do not count. Requires the interruption policy and eligible count. |
 | `--report-only` | Print regressions and coverage problems without failing an otherwise readable comparison. |
 
 | Exit status | Meaning |
@@ -396,6 +398,7 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | 0 | Everything comparable stayed within the limits. |
 | 1 | A comparable region grew beyond a limit. |
 | 2 | Reports were unreadable or measurements were incomplete or incompatible. |
+| 3 | A repeated comparison is inconclusive and no regression was confirmed. |
 
 Candidate-only regions are listed. Missing required regions, a different or unavailable requested combined
 scope, and mixed exact/histogram cycle percentiles make the selected comparison incomplete. Coverage is
@@ -418,6 +421,78 @@ As a check in CI:
 
 Instructions are comparable between machines with the same processor family and the same binary. Cycles are
 comparable only on the same machine.
+
+## Repeated measurements on Linux
+
+Build both versions with the same compiler and flags. First run the same binary on both sides (A/A).
+Choose a CPU allowed by `taskset -pc $$` and a new output directory for each run.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCYCLEMETER_BUILD_BENCHMARKS=ON
+cmake --build build --target cyclemeter_accuracy
+bench=build/benchmarks/cyclemeter_accuracy
+export CYCLEMETER_COUNTER_ACCESS=system_call
+python3 tools/run_pairs.py --cpu 4 --pairs 12 --output run-aa \
+    "$bench 1000 2000" "$bench 1000 2000" \
+    --min-samples 1900 --require-exact-cycles --min-counter-coverage 99.9 --max-interrupted-percent 1
+```
+
+For a positive control (A/B), change the second command to `"$bench 1020 2000"` and use a new
+directory. This adds 2% more loop iterations. The amount of extra work depends on the compiler.
+Then replace both commands with your own programs. Each must write one Cyclemeter JSON report
+to stdout. Send diagnostic output to stderr. Commands are split into arguments without a shell.
+The runner uses Linux `taskset`, alternates A/B and B/A and starts a fresh process for each run.
+Choose a fixed counter backend for repeatability. Check the reported method because a requested
+backend may be unavailable. Affinity cannot reserve a physical core on a shared host.
+
+`tools/run_pairs.py` installs as `cyclemeter-run`. Its default is 12 pairs, with a 300-second timeout
+per process (`--timeout`). Options after the two commands go to the comparator. Saved reports include
+the requested CPU, model, kernel, architecture, hypervisor flag, governor when available, UTC start,
+elapsed time, pair, position, side and executable SHA-256. The hash covers the executable only.
+Keep the input, scripts, linked libraries and build settings fixed. A failed run leaves partial
+reports in place and returns 2.
+
+To compare saved reports, pass the first two files as usual, then add `--pair BEFORE AFTER` for
+each further pair in order. Use at least six independent pairs. Each file must be distinct.
+The comparator checks settings across all reports, including counter access, event lists, exact
+percentiles and available host metadata. It also checks each side's executable hash and the pair
+labels when run metadata is present.
+
+For each region and metric the comparator takes the percentage change **within each pair**, then
+reports the median and a two-sided, distribution-free confidence interval based on binomial ranks.
+Coverage is at least 95% for an independent sample of changes from a common distribution. This is
+per metric, without adjustment for testing many regions. Repeated samples inside a single process
+are one run. Correlated load or a systematic order effect can invalidate the interval.
+
+- The upper bound at or below the limit passes. A lower bound above it confirms a regression.
+- An interval spanning the limit is inconclusive. Check host load and repeat with more pairs.
+- Incompatible data takes precedence over a regression, which takes precedence over uncertainty.
+  No pairs are silently dropped. `--report-only` keeps the output and suppresses comparison failures.
+
+### Reference measurements
+
+`cyclemeter_accuracy [rounds [samples [mode]]]` warms the workload, then defaults to 1,000 rounds
+per call and 2,000 calls (up to 1,000,000). `measure` requests user cycles and instructions, `split`
+adds independent kernel counts and `plain` runs without markers. This workload does arithmetic.
+Use a workload with system calls when testing kernel costs.
+
+```sh
+python3 benchmarks/perf_reference.py "$bench" --cpu 4 --pairs 12
+```
+
+The script measures uninstrumented runs of 20,000 and 40,000 calls with grouped `perf stat`
+user counters. It divides the difference by 20,000 to reduce startup bias, then compares it with
+Cyclemeter's per-call means. It rejects missing counts and multiplexing reported by perf.
+The reference includes loop control. Frequency changes, interrupts and different counter windows
+can affect the result. This comparison estimates agreement on this host.
+
+For a LIKWID Marker API comparison, configure a separate build with
+`-DCYCLEMETER_BENCHMARK_LIKWID=ON` and build the same target. On a supported processor, select two
+user events in the order instructions, cycles using `likwid-perfctr -m` with the corresponding event
+names and counters for that CPU. Run the benchmark with `1000 2000 likwid`. It prints the two
+per-call counts in event order and elapsed wall time per call. Compare with `1000 2000 measure`
+on the same CPU. Both wall times include the workload. Check privilege filters and event definitions
+before comparing results. Unsupported CPUs or missing counters provide no reference.
 
 ## Using Cyclemeter in your project
 
@@ -480,9 +555,11 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   unmeasured, between 0 and 2 (N − 1). A skipped begin/end pair only counts itself in its region. What it
   costs is calibrated as well, 64 skipped pairs inside one measured block, so that an enclosing block can
   subtract it.
-- **Recording.** Each worker publishes one region sample and its quality counts together, after acquiring
-  the end snapshots. A collector can briefly contend with that worker while copying the region. The default
-  histogram uses 32 buckets per power of two. Exact mode stores bounded values and sorts them during collection.
+- **Recording.** Each worker publishes a sample and its diagnostics under one version number.
+  The ordinary recording path takes no mutex. A live collector requests a pause for that worker's
+  region and retries if a write overlapped its copy. Collecting large exact distributions can delay
+  the worker. Prefer collection between runs. The default histogram uses 32 buckets per power of two.
+  Exact mode stores bounded values and sorts them during collection.
 - **fork().** The child closes the counters it inherited, which still count the parent's threads, opens its own
   and starts without samples.
 
@@ -502,8 +579,8 @@ counters read with a system call):
 Measure the cost of a pair on the CPU and counter backend used by your benchmarks. The values above come
 from the KVM development machine.
 
-In five alternating Release runs on macOS arm64 with the portable clock and counters disabled, the median
-empty pair took 34.6 ns before coherent live snapshots and 49.4 ns with them. The skipped pair took about
+In five historical alternating Release runs on macOS arm64 with the portable clock and counters disabled, the median
+empty pair took 34.6 ns before coherent live snapshots and 49.4 ns with a mutex per sample. The skipped pair took about
 4 ns in both builds. These figures describe the portable benchmark on that host.
 
 Known limits:
@@ -582,6 +659,7 @@ target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 | --- | --- |
 | `CYCLEMETER_DISABLE` | The `CYCLEMETER_*` macros compile to nothing in every target that links the library. |
 | `CYCLEMETER_FORCE_PORTABLE` | Use only `std::chrono`: no counters, no TSC. |
+| `CYCLEMETER_BENCHMARK_LIKWID` | Off by default. Adds the optional LIKWID mode to the accuracy benchmark. |
 | `CYCLEMETER_BUILD_TESTS` | Off by default. Enable to build the GoogleTest suite. |
 | `CYCLEMETER_BUILD_BENCHMARKS`, `CYCLEMETER_BUILD_EXAMPLES` | On by default only for the top-level project. |
 | `CYCLEMETER_INSTALL` | Generate install rules; on by default only when top-level. |
@@ -609,7 +687,7 @@ include/cyclemeter/   public API: cyclemeter.h (measuring), report.h (results)
 src/                  measuring, per-thread recording, statistics, report writers
 src/perf_events/      counters through Linux perf_event_open and RDPMC
 src/portable/         stand-in where no counters can be read
-tools/                compare_reports.py: regression check between two JSON reports
+tools/                paired Linux runner and JSON regression comparisons
 tests/                unit tests
 benchmarks/           what the instrument costs and how well it reproduces a known workload
 examples/             basic usage, and choosing events

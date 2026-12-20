@@ -88,6 +88,7 @@ if(CYCLEMETER_INSTALL)
     install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
     install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/cyclemeter)
     install(PROGRAMS tools/compare_reports.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME cyclemeter-compare)
+    install(PROGRAMS tools/run_pairs.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME cyclemeter-run)
     install(EXPORT cyclemeterTargets
         NAMESPACE cyclemeter::
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cyclemeter)

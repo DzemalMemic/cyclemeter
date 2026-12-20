@@ -6,12 +6,15 @@
 #include "statistics.h"
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <vector>
 
 namespace cyclemeter::detail
 {
+inline constexpr std::size_t kCalibrationRegionCount = 2;
+
 struct RegionCounterCoverage
 {
     std::uint64_t eligible = 0;
@@ -33,7 +36,7 @@ struct RegionSamples
     void record(const Sample& sample, std::size_t cycles_slot, std::size_t kernel_cycles_slot = kNoSlot,
                 bool discard_interrupted = false) noexcept
     {
-        const auto guard = lock();
+        const Publication publication(*this);
         if (!sample.valid_latency)
             invalid_timestamps.add(1);
         if (sample.counter_read_failed)
@@ -54,7 +57,7 @@ struct RegionSamples
                 return;
             }
         }
-        ++counter_eligible_samples;
+        counter_eligible_samples.add(1);
         if (sample.valid_latency)
             latency_ticks.record(sample.latency_ticks);
         if (sample.counted_slots == kNoSlots)
@@ -72,7 +75,8 @@ struct RegionSamples
             kernel_cycles_histogram->record(sample.counters[kernel_cycles_slot]);
     }
 
-    void merge(const RegionSamples& other, RegionCounterCoverage* coverage = nullptr) noexcept;
+    std::unique_ptr<RegionSamples> snapshot(RegionCounterCoverage* coverage) const;
+    void merge(const RegionSamples& other, RegionCounterCoverage* coverage = nullptr);
     void clear() noexcept;
 
     /// The smallest value seen for each quantity, as if a single sample had achieved them all.
@@ -90,10 +94,35 @@ struct RegionSamples
     std::array<Tally, kMaxHardwareEvents> counters;
     Histogram cycles_histogram;
     std::unique_ptr<Histogram> kernel_cycles_histogram;
-    std::uint64_t counter_eligible_samples = 0;
+    SingleWriterValue counter_eligible_samples;
 
 private:
-    /// Held only after any registry lookup or allocation needed by the writer.
+    // One writer per region. Readers request a pause before copying. A writer already in flight
+    // need not wait: an odd or changed version makes the reader discard that copy.
+    class Publication
+    {
+    public:
+        explicit Publication(RegionSamples& owner) noexcept
+            : m_owner(owner)
+        {
+            if (owner.m_copying.load(std::memory_order_acquire))
+                owner.wait_for_copy();
+            m_finished = owner.m_version.load(std::memory_order_relaxed) + 2;
+            owner.m_version.store(m_finished - 1, std::memory_order_relaxed);
+            // Pair with the collector's acquire fence through any updated atomic payload field.
+            std::atomic_thread_fence(std::memory_order_release);
+        }
+        ~Publication() { m_owner.m_version.store(m_finished, std::memory_order_release); }
+
+    private:
+        RegionSamples& m_owner;
+        std::uint64_t m_finished;
+    };
+
+    void wait_for_copy() const;
+    void merge_values(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept;
+    std::atomic<std::uint64_t> m_version{0};
+    mutable std::atomic<bool> m_copying{false};
     std::lock_guard<std::mutex> lock() const { return std::lock_guard<std::mutex>(m_mutex); }
     mutable std::mutex m_mutex;
 };

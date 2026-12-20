@@ -3,3 +3,15 @@ target_link_libraries(cyclemeter_instrument_benchmark PRIVATE cyclemeter::cyclem
 # The benchmark also times the internal histogram on its own.
 target_include_directories(cyclemeter_instrument_benchmark PRIVATE ${PROJECT_SOURCE_DIR}/src)
 cyclemeter_enable_warnings(cyclemeter_instrument_benchmark)
+
+add_executable(cyclemeter_accuracy accuracy.cpp)
+target_link_libraries(cyclemeter_accuracy PRIVATE cyclemeter::cyclemeter)
+cyclemeter_enable_warnings(cyclemeter_accuracy)
+option(CYCLEMETER_BENCHMARK_LIKWID "Enable the LIKWID Marker API reference workload" OFF)
+if(CYCLEMETER_BENCHMARK_LIKWID)
+    find_path(LIKWID_INCLUDE_DIR likwid-marker.h)
+    find_library(LIKWID_LIBRARY likwid)
+    target_include_directories(cyclemeter_accuracy SYSTEM PRIVATE ${LIKWID_INCLUDE_DIR})
+    target_link_libraries(cyclemeter_accuracy PRIVATE ${LIKWID_LIBRARY})
+    target_compile_definitions(cyclemeter_accuracy PRIVATE LIKWID_PERFMON)
+endif()

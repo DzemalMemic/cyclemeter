@@ -1,5 +1,7 @@
 #include "region_samples.h"
 
+#include <thread>
+
 namespace cyclemeter::detail
 {
 namespace
@@ -10,9 +12,44 @@ std::uint64_t smallest_of(const Tally& tally) noexcept
 }
 }  // namespace
 
-void RegionSamples::merge(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept
+void RegionSamples::wait_for_copy() const { const auto guard = lock(); }
+
+void RegionSamples::merge(const RegionSamples& other, RegionCounterCoverage* coverage)
 {
-    const auto guard = other.lock();
+    auto snapshot = other.snapshot(coverage);
+    merge_values(*snapshot, nullptr);
+}
+
+std::unique_ptr<RegionSamples> RegionSamples::snapshot(RegionCounterCoverage* coverage) const
+{
+    auto copy = std::make_unique<RegionSamples>(latency_ticks.histogram.exact_capacity(),
+                                                kernel_cycles_histogram != nullptr);
+    {
+        const auto guard = lock();
+        m_copying.store(true, std::memory_order_release);
+        for (;;)
+        {
+            const auto start = m_version.load(std::memory_order_acquire);
+            if ((start & 1U) != 0)
+            {
+                std::this_thread::yield();
+                continue;
+            }
+            copy->merge_values(*this, coverage);
+            // If any relaxed load observed a new sample, the writer's release fence makes
+            // its opening version visible before we validate the copy.
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (m_version.load(std::memory_order_relaxed) == start)
+                break;
+            copy->clear();
+        }
+        m_copying.store(false, std::memory_order_release);
+    }
+    return copy;
+}
+
+void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept
+{
     interrupted.add(other.interrupted.load());
     counter_schedule_changes.add(other.counter_schedule_changes.load());
     instrument_disturbances.add(other.instrument_disturbances.load());
@@ -22,10 +59,10 @@ void RegionSamples::merge(const RegionSamples& other, RegionCounterCoverage* cov
     skipped.add(other.skipped.load());
     latency_ticks.merge(other.latency_ticks);
     discarded_latency_ticks.merge(other.discarded_latency_ticks);
-    counter_eligible_samples += other.counter_eligible_samples;
+    counter_eligible_samples.add(other.counter_eligible_samples.load());
     if (coverage != nullptr)
     {
-        coverage->eligible = other.counter_eligible_samples;
+        coverage->eligible = other.counter_eligible_samples.load();
         coverage->latency = other.latency_ticks.tally.count.load();
     }
     for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
@@ -56,7 +93,7 @@ void RegionSamples::clear() noexcept
     cycles_histogram.clear();
     if (kernel_cycles_histogram)
         kernel_cycles_histogram->clear();
-    counter_eligible_samples = 0;
+    counter_eligible_samples.store(0);
 }
 
 InstrumentCost RegionSamples::smallest_values() const noexcept
@@ -75,15 +112,16 @@ void merge_samples(const SamplesByRegion& from, SamplesByRegion& into,
         into.resize(from.size());
     if (coverage != nullptr)
         coverage->resize(from.size());
-    for (std::size_t region = 0; region < from.size(); ++region)
+    // Calibration is consumed and cleared by its owner, never included in reports.
+    for (std::size_t region = kCalibrationRegionCount; region < from.size(); ++region)
     {
         if (from[region] == nullptr)
             continue;
+        auto* counts = coverage != nullptr ? &(*coverage)[region] : nullptr;
         if (into[region] == nullptr)
-            into[region] =
-                std::make_unique<RegionSamples>(from[region]->latency_ticks.histogram.exact_capacity(),
-                                                from[region]->kernel_cycles_histogram != nullptr);
-        into[region]->merge(*from[region], coverage != nullptr ? &(*coverage)[region] : nullptr);
+            into[region] = from[region]->snapshot(counts);
+        else
+            into[region]->merge(*from[region], counts);
     }
 }
 }  // namespace cyclemeter::detail

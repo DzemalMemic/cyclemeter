@@ -8,12 +8,15 @@ a wider limit, because caches, branch prediction and neighbours make them vary f
 Use the coverage options to require specific regions, events and sample counts.
 
 The exit status is 0 when comparable results stay within limits, 1 for a regression, and 2 for an unreadable
-report or an incomplete or incompatible measurement.
+report or an incomplete or incompatible measurement. With repeated --pair arguments, status 3 means
+the confidence interval spans the limit.
 """
 
 import argparse
 import json
 import math
+import os
+import statistics
 import sys
 from typing import Dict, List, NamedTuple, Optional
 
@@ -301,33 +304,151 @@ def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
                         help="compare primary events or independent kernel-only events")
     parser.add_argument("--min-counter-coverage", type=coverage_percentage, metavar="PERCENT",
                         help="require this coverage in both reports instead of rejecting any loss of coverage")
+    parser.add_argument("--pair", nargs=2, action="append", default=[], metavar=("BEFORE", "AFTER"),
+                        help="additional independent pair, at least six pairs total for a 95%% median interval")
+    parser.add_argument("--max-interrupted-percent", type=coverage_percentage, metavar="PERCENT",
+                        help="reject regions with more than this percentage of interrupted measurements")
     return parser.parse_args(arguments)
+
+
+def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argparse.Namespace):
+    baseline = regions_by_name(baseline_report)
+    candidate = regions_by_name(candidate_report)
+    required = required_regions(baseline, options)
+    comparisons = compare({name: baseline[name] for name in required if name in baseline},
+                          candidate, options.counter_scope)
+    problems = coverage_problems(baseline, candidate, required, options,
+                                 worker_regions(baseline_report), worker_regions(candidate_report))
+    if options.max_interrupted_percent is not None:
+        for side, report, regions in (("baseline", baseline_report, baseline), ("candidate", candidate_report, candidate)):
+            for name in required:
+                if name not in regions:
+                    continue
+                region = regions[name]
+                interrupted = sample_count({"samples": region["interrupted_samples"]})
+                total = sample_count({"samples": region["counter_eligible_samples"]})
+                if report["environment"]["interrupted_samples_discarded"]:
+                    total += interrupted
+                if total == 0 or interrupted > total or 100 * interrupted / total > options.max_interrupted_percent:
+                    problems.append(f"NOT COMPARABLE: {side} {name!r} interrupted {interrupted}/{total} measurements")
+    if options.counter_scope == "primary":
+        original_modes, updated_modes = kernel_modes(baseline_report), kernel_modes(candidate_report)
+        if original_modes != updated_modes or len(original_modes) != 1:
+            problems.append("NOT COMPARABLE: the reports have different or mixed kernel counting modes")
+        for label, report, modes in (("baseline", baseline_report, original_modes),
+                                     ("candidate", candidate_report, updated_modes)):
+            if report.get("environment", {}).get("kernel_mode_requested") and modes != {True}:
+                problems.append(f"NOT COMPARABLE: {label} did not count the requested combined kernel mode")
+    if not any(change.percent is not None for comparison in comparisons
+               for change in (comparison.instructions, comparison.cycles)):
+        problems.append("NOTHING COMPARED: the reports share no region with measured instructions or cycles")
+    return comparisons, problems
+
+
+def median_interval(values: List[float]):
+    """Invert the two-sided sign test. Each tail has binomial probability at most 1/40."""
+    count = len(values)
+    if count < 6:
+        raise ValueError("at least 6 pairs are required for a 95% median interval")
+    ordered = sorted(values)
+    tail, coefficient, rank = 0, 1, 0
+    outcomes = 2 ** count
+    while 40 * (tail + coefficient) <= outcomes:
+        tail += coefficient
+        rank += 1
+        coefficient = coefficient * (count - rank + 1) // rank
+    return ordered[rank - 1], statistics.median(ordered), ordered[-rank]
+
+
+def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
+    env = report.get("environment", {})
+    fields = ("counter_access", "measure_one_in", "interrupted_samples_discarded", "timestamp_source",
+              "invariant_timestamps", "kernel_mode_requested", "kernel_mode_counted", "exact_samples_per_region",
+              "events", "kernel_events", "host")
+    settings = {field: env.get(field) for field in fields}
+    settings["run_metadata"] = "run" in report
+    settings["worker_backends"] = sorted(worker.get("counter_access", "") for worker in env.get("worker_counters", [])
+                                         if worker.get("regions"))
+    regions = regions_by_name(report)
+    settings["cycle_percentiles"] = {
+        name: event_summary(regions[name], "cycles", options.counter_scope).get("percentiles_exact", False)
+        for name in required_regions(regions, options) if name in regions
+    }
+    return settings
+
+
+def compare_pairs(options: argparse.Namespace) -> int:
+    pairs = [(options.baseline, options.candidate), *options.pair]
+    if len(pairs) < 6:
+        raise ValueError("at least 6 pairs are required for a 95% median interval")
+    series = {}
+    used_files = set()
+    executables = {}
+    reference = None
+    problems = []
+    for index, (before, after) in enumerate(pairs, 1):
+        for path in (before, after):
+            info = os.stat(path)
+            identity = (info.st_dev, info.st_ino)
+            if identity in used_files:
+                raise ValueError(f"each pair needs independent measurements, reused {path!r}")
+            used_files.add(identity)
+        baseline, candidate = load_report(before), load_report(after)
+        comparisons, issues = evaluate_pair(baseline, candidate, options)
+        problems.extend(f"pair {index}: {issue}" for issue in issues)
+        for side, report in (("before", baseline), ("after", candidate)):
+            if "run" in report:
+                run = report["run"]
+                if run["side"] != side or run["pair"] != index:
+                    problems.append(f"NOT COMPARABLE: pair {index} mismatched run identity")
+                if executables.setdefault(side, run["executable_sha256"]) != run["executable_sha256"]:
+                    problems.append(f"NOT COMPARABLE: pair {index} changed {side} executable")
+            settings = measurement_settings(report, options)
+            if reference is None:
+                reference = settings
+            changed = [name for name in settings if settings[name] != reference[name]]
+            if changed:
+                problems.append(f"NOT COMPARABLE: pair {index} changed {', '.join(changed)}")
+        for row in comparisons:
+            for event in ("instructions", "cycles"):
+                change = getattr(row, event).percent
+                if change is not None:
+                    series.setdefault((row.name, event), []).append(change)
+    for (name, event), values in series.items():
+        if len(values) != len(pairs):
+            problems.append(f"NOT COMPARABLE: {name!r} {event} missing in some pairs")
+    if problems:
+        print("\n".join(problems))
+        return 0 if options.report_only else 2
+
+    print(f"{len(pairs)} pairs, median change and 95% confidence interval per metric")
+    status = 0
+    for (name, event), values in series.items():
+        low, median, high = median_interval(values)
+        limit = options.max_instructions_increase if event == "instructions" else options.max_cycles_increase
+        if low > limit:
+            result, status = "REGRESSION", 1
+        elif high > limit:
+            result = "INCONCLUSIVE"
+            if status == 0:
+                status = 3
+        else:
+            result = "OK"
+        print(f"{name} {event}: {median:+.3f}% [{low:+.3f}%, {high:+.3f}%] limit +{limit:g}% {result}")
+    return 0 if options.report_only else status
 
 
 def main(arguments: Optional[List[str]] = None) -> int:
     options = parse_arguments(arguments)
     try:
+        if options.pair:
+            return compare_pairs(options)
         baseline_report = load_report(options.baseline)
         candidate_report = load_report(options.candidate)
         baseline = regions_by_name(baseline_report)
         candidate = regions_by_name(candidate_report)
-        required = required_regions(baseline, options)
-        comparisons = compare({name: baseline[name] for name in required if name in baseline},
-                              candidate, options.counter_scope)
-        problems = coverage_problems(baseline, candidate, required, options,
-                                     worker_regions(baseline_report), worker_regions(candidate_report))
-        if options.counter_scope == "primary":
-            original_modes, updated_modes = kernel_modes(baseline_report), kernel_modes(candidate_report)
-            if original_modes != updated_modes or len(original_modes) != 1:
-                problems.append("NOT COMPARABLE: the reports have different or mixed kernel counting modes")
-            for label, report, modes in (("baseline", baseline_report, original_modes),
-                                         ("candidate", candidate_report, updated_modes)):
-                if report.get("environment", {}).get("kernel_mode_requested") and modes != {True}:
-                    problems.append(f"NOT COMPARABLE: {label} did not count the requested combined kernel mode")
-        if not any(change.percent is not None for comparison in comparisons
-                   for change in (comparison.instructions, comparison.cycles)):
-            problems.append("NOTHING COMPARED: the reports share no region with measured instructions or cycles")
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        comparisons, problems = evaluate_pair(baseline_report, candidate_report, options)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as error:
         print(f"cannot read report: {error!r}", file=sys.stderr)
         return 2
 
