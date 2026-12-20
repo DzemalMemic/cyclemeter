@@ -50,6 +50,9 @@ std::unique_ptr<RegionSamples> RegionSamples::snapshot(RegionCounterCoverage* co
 
 void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept
 {
+    cpu_observations.add(other.cpu_observations.load());
+    cpu_migrations.add(other.cpu_migrations.load());
+    discarded_samples.add(other.discarded_samples.load());
     interrupted.add(other.interrupted.load());
     counter_schedule_changes.add(other.counter_schedule_changes.load());
     instrument_disturbances.add(other.instrument_disturbances.load());
@@ -59,6 +62,9 @@ void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCovera
     skipped.add(other.skipped.load());
     latency_ticks.merge(other.latency_ticks);
     discarded_latency_ticks.merge(other.discarded_latency_ticks);
+    const auto batch_size = other.operations_per_sample.load();
+    if (other.counter_eligible_samples.load() != 0 || batch_size == 0)
+        include_batch_size(batch_size);
     counter_eligible_samples.add(other.counter_eligible_samples.load());
     if (coverage != nullptr)
     {
@@ -79,6 +85,10 @@ void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCovera
 void RegionSamples::clear() noexcept
 {
     const auto guard = lock();
+    operations_per_sample.store(1);
+    cpu_observations.store(0);
+    cpu_migrations.store(0);
+    discarded_samples.store(0);
     interrupted.store(0);
     counter_schedule_changes.store(0);
     instrument_disturbances.store(0);

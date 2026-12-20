@@ -59,6 +59,7 @@ struct Measurement
     bool counter_read_failed;
     bool is_enclosed;
     bool is_skipped;
+    int start_cpu;
 };
 
 /// Starts measuring on the calling thread. Measurements may be nested: a block does not pay for the
@@ -90,8 +91,8 @@ private:
 
 struct Options
 {
-    /// A sample is interrupted when its thread was switched out while the block ran, or when the instrument
-    /// had to do one-time setup inside it (the first use of a region inside the block, a fork). Such a
+    /// A sample is interrupted when its counter schedule changes, the thread changes CPUs, or the instrument
+    /// has to do one-time setup inside it (the first use of a region inside the block, a fork). Such a
     /// sample says little about the block, so it is counted but kept out of the statistics by default.
     /// Turn this off for blocks that sleep or wait on purpose; the statistics then include whatever
     /// interrupted the block.

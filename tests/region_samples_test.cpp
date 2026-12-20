@@ -67,6 +67,31 @@ TEST(RegionSamplesTest, OnlyTheCyclesSlotFeedsTheHistogram)
     EXPECT_EQ(without_cycles->cycles_histogram.value_at_quantile(0.5), 0U);
 }
 
+TEST(RegionSamplesTest, MigrationAndScheduleChangeAreOneInterruption)
+{
+    const auto live = std::make_unique<RegionSamples>();
+    const auto snapshot = std::make_unique<RegionSamples>();
+    Sample sample = sample_counting(kCountedSlots);
+    sample.cpu_observed = true;
+    sample.cpu_migrated = true;
+    live->record(sample, kCyclesSlot);
+    sample.schedule_changed = true;
+    live->record(sample, kCyclesSlot, kNoSlot, true);
+    snapshot->merge(*live);
+    live->clear();
+
+    EXPECT_EQ(snapshot->cpu_observations.load(), 2U);
+    EXPECT_EQ(snapshot->cpu_migrations.load(), 2U);
+    EXPECT_EQ(snapshot->interrupted.load(), 2U);
+    EXPECT_EQ(snapshot->counter_schedule_changes.load(), 1U);
+    EXPECT_EQ(snapshot->discarded_samples.load(), 1U);
+    EXPECT_EQ(snapshot->counter_eligible_samples.load(), 1U);
+    EXPECT_EQ(snapshot->counters[kCyclesSlot].count.load(), 1U);
+    EXPECT_EQ(live->cpu_migrations.load(), 0U);
+    EXPECT_EQ(live->cpu_observations.load(), 0U);
+    EXPECT_EQ(live->discarded_samples.load(), 0U);
+}
+
 TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
 {
     const auto live = std::make_unique<RegionSamples>(32, true);

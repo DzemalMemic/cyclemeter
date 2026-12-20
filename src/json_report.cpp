@@ -187,6 +187,11 @@ void write_region(std::ostream& out, const RegionReport& region)
 {
     out << "    {\n"
         << "      \"name\": " << json_string(region.name) << ",\n"
+        << "      \"operations_per_sample\": " << region.operations_per_sample << ",\n"
+        << "      \"quality\": " << json_string(region.quality()) << ",\n"
+        << "      \"cpu_observations\": " << region.cpu_observations << ",\n"
+        << "      \"cpu_migrations\": " << region.cpu_migrations << ",\n"
+        << "      \"discarded_samples\": " << region.discarded_samples << ",\n"
         << "      \"interrupted_samples\": " << region.interrupted_samples << ",\n"
         << "      \"skipped_executions\": " << region.skipped_executions << ",\n"
         << "      \"latency_ns\": " << to_json(region.latency_ns) << ",\n"

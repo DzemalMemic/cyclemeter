@@ -1,3 +1,4 @@
+#include <cyclemeter/benchmark.h>
 #include <cyclemeter/cyclemeter.h>
 
 #include "event_list.h"
@@ -19,7 +20,9 @@ Measurement begin_measurement() noexcept
     return thread->begin();
 }
 
-void end_measurement(Region& region, const Measurement& begin) noexcept
+namespace
+{
+CYCLEMETER_ALWAYS_INLINE void finish(Region& region, const Measurement& begin, unsigned operations) noexcept
 {
     if (begin.is_skipped)
     {
@@ -33,7 +36,15 @@ void end_measurement(Region& region, const Measurement& begin) noexcept
     detail::ThreadContext* thread = detail::ThreadContext::current();
     if (thread == nullptr)
         return;
-    thread->end(region, begin, timestamp);
+    thread->end(region, begin, timestamp, operations);
+}
+}  // namespace
+
+void end_measurement(Region& region, const Measurement& begin) noexcept { finish(region, begin, 1); }
+
+void detail::end_batch(Region& region, const Measurement& begin, unsigned operations) noexcept
+{
+    finish(region, begin, operations);
 }
 
 void configure(const Options& options)

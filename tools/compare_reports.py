@@ -218,6 +218,15 @@ def coverage_problems(
             problems.append(f"NOT COMPARABLE: required region {name!r} is missing from the {side}")
             continue
 
+        sizes = [region.get("operations_per_sample", 1) for region in (original, updated)]
+        if any(type(size) is not int or size <= 0 for size in sizes):
+            problems.append(f"NOT COMPARABLE: {name!r} has mixed or invalid batch sizes")
+        elif sizes[0] != sizes[1]:
+            problems.append(f"NOT COMPARABLE: {name!r} uses different batch sizes")
+        if options.require_stable:
+            for side, region in (("baseline", original), ("candidate", updated)):
+                if region.get("quality") != "stable":
+                    problems.append(f"NOT COMPARABLE: {side} {name!r} quality {region.get('quality', 'unknown')}")
         compared_events = [
             event for event in ("instructions", "cycles") if sample_count(event_summary(original, event, scope))
         ]
@@ -308,7 +317,15 @@ def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
                         help="additional independent pair, at least six pairs total for a 95%% median interval")
     parser.add_argument("--max-interrupted-percent", type=coverage_percentage, metavar="PERCENT",
                         help="reject regions with more than this percentage of interrupted measurements")
-    return parser.parse_args(arguments)
+    parser.add_argument("--require-stable", action="store_true", help="require stable quality for each selected region")
+    parser.add_argument("--max-frequency-change", type=percentage, metavar="PERCENT",
+                        help="limit the absolute change in reported CPU frequency during each run")
+    parser.add_argument("--max-interrupts", type=int, metavar="COUNT",
+                        help="limit CPU interrupt counts per run, excluding softirqs")
+    options = parser.parse_args(arguments)
+    if options.max_interrupts is not None and options.max_interrupts < 0:
+        parser.error("--max-interrupts must be nonnegative")
+    return options
 
 
 def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argparse.Namespace):
@@ -319,6 +336,16 @@ def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argpar
                           candidate, options.counter_scope)
     problems = coverage_problems(baseline, candidate, required, options,
                                  worker_regions(baseline_report), worker_regions(candidate_report))
+    for side, report in (("baseline", baseline_report), ("candidate", candidate_report)):
+        for metric, limit in (("frequency_change_percent", options.max_frequency_change),
+                              ("interrupts", options.max_interrupts)):
+            if limit is None:
+                continue
+            run = report.get("run")
+            noise = run.get("noise") if isinstance(run, dict) else None
+            value = noise.get(metric) if isinstance(noise, dict) else None
+            if type(value) not in (int, float) or not math.isfinite(value) or value < 0 or value > limit:
+                problems.append(f"NOT COMPARABLE: {side} {metric}={value!r}, requires 0 to {limit:g}")
     if options.max_interrupted_percent is not None:
         for side, report, regions in (("baseline", baseline_report, baseline), ("candidate", candidate_report, candidate)):
             for name in required:
@@ -327,7 +354,9 @@ def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argpar
                 region = regions[name]
                 interrupted = sample_count({"samples": region["interrupted_samples"]})
                 total = sample_count({"samples": region["counter_eligible_samples"]})
-                if report["environment"]["interrupted_samples_discarded"]:
+                if "discarded_samples" in region:
+                    total += sample_count({"samples": region["discarded_samples"]})
+                elif report["environment"]["interrupted_samples_discarded"]:
                     total += interrupted
                 if total == 0 or interrupted > total or 100 * interrupted / total > options.max_interrupted_percent:
                     problems.append(f"NOT COMPARABLE: {side} {name!r} interrupted {interrupted}/{total} measurements")
@@ -370,6 +399,8 @@ def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
     settings["worker_backends"] = sorted(worker.get("counter_access", "") for worker in env.get("worker_counters", [])
                                          if worker.get("regions"))
     regions = regions_by_name(report)
+    settings["batch_sizes"] = {name: regions[name].get("operations_per_sample", 1)
+                               for name in required_regions(regions, options) if name in regions}
     settings["cycle_percentiles"] = {
         name: event_summary(regions[name], "cycles", options.counter_scope).get("percentiles_exact", False)
         for name in required_regions(regions, options) if name in regions

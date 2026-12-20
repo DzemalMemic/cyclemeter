@@ -72,6 +72,10 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
 
     RegionReport report;
     report.name = totals.name;
+    report.operations_per_sample = static_cast<std::uint32_t>(samples.operations_per_sample.load());
+    report.cpu_observations = samples.cpu_observations.load();
+    report.cpu_migrations = samples.cpu_migrations.load();
+    report.discarded_samples = samples.discarded_samples.load();
     report.interrupted_samples = samples.interrupted.load();
     report.skipped_executions = samples.skipped.load();
     report.counter_schedule_changes = samples.counter_schedule_changes.load();
@@ -173,6 +177,27 @@ RangeSummary RegionReport::kernel_event(HardwareEvent wanted) const noexcept
             return summary.range;
     }
     return {};
+}
+
+std::string_view RegionReport::quality() const noexcept
+{
+    if (!operations_per_sample)
+        return "incomplete";
+    if (latency_ns.samples < 100)
+        return "insufficient";
+    const auto missing = [this](const EventSummary& summary)
+    { return summary.range.samples < counter_eligible_samples; };
+    if (invalid_timestamps || counter_read_failures || counter_coverage_gaps ||
+        std::any_of(events.begin(), events.end(), missing) ||
+        std::any_of(kernel_events.begin(), kernel_events.end(), missing))
+        return "incomplete";
+
+    const auto measured = counter_eligible_samples + discarded_samples;
+    if (interrupted_samples > measured / 100 || latency_ns.median <= 0 ||
+        latency_ns.p90 > 1.25 * latency_ns.median ||
+        (cycles.samples && (cycles.median <= 0 || cycles.p90 > 1.25 * cycles.median)))
+        return "noisy";
+    return "stable";
 }
 
 Report collect_report()

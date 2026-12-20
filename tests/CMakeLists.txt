@@ -51,6 +51,8 @@ gtest_discover_tests(cyclemeter_disabled_macros_test)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+    add_test(NAME precision_tools
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/precision_test.py)
     add_test(NAME compare_reports
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_reports_test.py)
     if(UNIX)

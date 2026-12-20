@@ -70,9 +70,11 @@ public:
     }
 
     /// `timestamp` is the reading taken right after the block.
-    void end(const Region& region, const Measurement& begin, std::uint64_t timestamp) noexcept
+    void end(const Region& region, const Measurement& begin, std::uint64_t timestamp,
+             unsigned operations) noexcept
     {
         Sample sample = capture_after_block(begin, timestamp, m_counters);
+        sample.operations_per_sample = operations;
         sample.instrument_disturbed = begin.disturbances != m_disturbances;
         if (sample.instrument_disturbed && begin.disturbances < m_disturbance_that_reopened_counters)
             sample.counted_slots = kNoSlots;

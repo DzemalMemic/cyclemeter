@@ -1,69 +1,179 @@
 #!/usr/bin/env python3
-"""Compare Cyclemeter user counts with the slopes of two uninstrumented perf stat runs."""
+"""Compare incremental user-mode work with perf stat and the LIKWID perf_event Marker API."""
 
 import argparse
 import json
+import math
 import os
+from pathlib import Path
 import statistics
 import subprocess
 import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from run_pairs import cpu_snapshot, host_info, noise_summary
+
+EVENTS = ("instructions", "cycles")
+
+
+def execute(command, **environment):
+    result = subprocess.run(command, env=dict(os.environ, LC_ALL="C", **environment),
+                            capture_output=True, text=True, timeout=120)
+    if result.returncode:
+        raise ValueError(f"{command[0]} exited {result.returncode}: {result.stderr.strip()}")
+    return result
 
 
 def perf_counts(command, samples):
-    result = subprocess.run(["perf", "stat", "--no-big-num", "-x", ";", "-e", "{instructions:u,cycles:u}",
-                             "--", *command, str(samples), "plain"], env=dict(os.environ, LC_ALL="C"),
-                            check=True, text=True, stderr=subprocess.PIPE)
+    result = execute(["perf", "stat", "--no-big-num", "-x", ";", "-e", "{instructions:u,cycles:u}",
+                      "--", *command])
     counts = {}
     for line in result.stderr.splitlines():
         fields = line.split(";")
         if len(fields) >= 5 and fields[2] in ("instructions:u", "cycles:u"):
-            if fields[4] != "100.00" or not fields[0].isdigit():
-                raise ValueError(f"unavailable or multiplexed counter: {line}")
-            counts[fields[2].split(":")[0]] = int(fields[0])
+            event = fields[2].split(":")[0]
+            if fields[4] != "100.00" or not fields[0].isdigit() or event in counts:
+                raise ValueError(f"unavailable, duplicated or multiplexed counter: {line}")
+            counts[event] = int(fields[0]) / samples
     if len(counts) != 2:
         raise ValueError(f"missing perf counters: {result.stderr}")
     return counts
 
 
+def marker_events(cpu_id):
+    cpu = next(block for block in Path("/proc/cpuinfo").read_text().split("\n\n")
+               if block and block.splitlines()[0].partition(":")[2].strip() == str(cpu_id))
+    if "AuthenticAMD" in cpu:
+        return "RETIRED_INSTRUCTIONS:PMC0,CPU_CLOCKS_UNHALTED:PMC1"
+    if "GenuineIntel" in cpu:
+        return "INSTR_RETIRED_ANY:FIXC0,CPU_CLK_UNHALTED_CORE:FIXC1"
+    raise ValueError("specify --likwid-events for this processor, instructions first and cycles second")
+
+
+def measure(options, tool, rounds, batch):
+    mode = {"perf": "plain", "Cyclemeter": "measure", "LIKWID": "likwid"}[tool]
+    command = [options.benchmark, str(rounds), str(options.samples), mode, str(batch)]
+    if tool == "perf":
+        return perf_counts(command, options.samples)
+    if tool == "LIKWID":
+        with tempfile.TemporaryDirectory() as directory:
+            result = execute(command, LIKWID_MODE="-1", LIKWID_PERF_PID="0",
+                             LIKWID_EVENTS=options.likwid_events,
+                             LIKWID_THREADS=str(options.cpu), LIKWID_FILEPATH=directory + "/marker")
+        data = json.loads(result.stdout)
+        if data["samples"] != options.samples or data["batch_size"] != batch:
+            raise ValueError("LIKWID returned an incomplete batch")
+        return data
+
+    report = json.loads(execute(command).stdout)
+    region = next((r for r in report["regions"] if r["name"] == "work"), None)
+    if region is None:
+        raise ValueError("missing Cyclemeter work region")
+    eligible = region["counter_eligible_samples"]
+    if (eligible < 0.95 * options.samples or eligible + region["discarded_samples"] != options.samples
+            or region["operations_per_sample"] != batch or region["cpu_migrations"]
+            or region["counter_read_failures"] or region["counter_coverage_gaps"]
+            or region["invalid_timestamps"] or any(region["events"][e]["samples"] != eligible for e in EVENTS)):
+        raise ValueError(f"incomplete or migrated Cyclemeter measurement on CPU {options.cpu}, "
+                         f"{rounds} rounds, retained {eligible}/{options.samples}, "
+                         f"migrations {region['cpu_migrations']}, read failures {region['counter_read_failures']}, "
+                         f"coverage gaps {region['counter_coverage_gaps']}, bad timestamps {region['invalid_timestamps']}")
+    return dict(backend=report["environment"]["counter_access"], quality=region["quality"],
+                interrupted=region["interrupted_samples"], samples=eligible,
+                **{event: region["events"][event]["mean"] for event in EVENTS})
+
+
+def incremental(short, long, event, batch):
+    low, high = short[event], long[event]
+    if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
+        raise ValueError(f"invalid or non-increasing {event} counts: {low}, {high}")
+    return (high - low) / batch
+
+
 def compare(options):
+    if not hasattr(os, "sched_setaffinity"):
+        raise ValueError("Linux CPU affinity required")
     os.sched_setaffinity(0, {options.cpu})
-    command = [options.benchmark, str(options.rounds)]
-    differences = {"instructions": [], "cycles": []}
-    for trial in range(options.pairs):
-        counts = {}
-        # Subtraction removes most fixed startup and warm-up work. Reverse the run order each time.
-        order = [20000, 40000, 0]
-        for samples in (order if trial % 2 == 0 else reversed(order)):
-            if samples:
-                counts[samples] = perf_counts(command, samples)
-            else:
-                result = subprocess.check_output([*command, "2000", "measure"])
-                report = json.loads(result)
-                region = next(r for r in report["regions"] if r["name"] == "work")
-        for event, values in differences.items():
-            reference = (counts[40000][event] - counts[20000][event]) / 20000
-            measured = region["events"][event]
-            if reference <= 0 or measured["samples"] < 1900 or measured["samples"] != region["counter_eligible_samples"]:
-                raise ValueError(f"incomplete {event} measurement")
-            delta = 100 * (measured["mean"] / reference - 1)
-            values.append(delta)
-            print(f"{trial + 1} {event}: perf {reference:.3f}, Cyclemeter {measured['mean']:.3f}, {delta:+.4f}%")
-    for event, values in differences.items():
-        print(f"{event} median signed difference {statistics.median(values):+.4f}%, "
-              f"median absolute difference {statistics.median(map(abs, values)):.4f}%")
+    host = host_info(options.cpu)
+    print(f"CPU {options.cpu} on {host['model']}")
+    tools = ["perf", "Cyclemeter"]
+    if options.likwid != "off":
+        capability = execute([options.benchmark, "1", "1", "capabilities"]).stdout.strip()
+        if capability == "likwid-perf":
+            options.likwid_events = options.likwid_events or marker_events(options.cpu)
+            events = options.likwid_events.split(",")
+            if len(events) != 2 or any(len(event.split(":")) != 2 or not all(event.split(":"))
+                                      for event in events):
+                raise ValueError("expected two LIKWID EVENT:COUNTER entries without extra filters")
+            tools.append("LIKWID")
+        elif options.likwid == "required":
+            raise ValueError("LIKWID perf_event build required")
+        else:
+            print("LIKWID unavailable (needs a perf_event build), comparing perf stat only", file=sys.stderr)
+
+    trials = []
+    backend = None
+    for rounds in options.rounds or [1000]:
+        batch = options.batch or int(execute([options.benchmark, str(rounds), "1", "calibrate"]).stdout)
+        if not 1 <= batch <= 65536:
+            raise ValueError("invalid calibrated batch size")
+        print(f"{rounds} extra rounds, {batch} operations per batch, {options.samples} batches, {options.pairs} pairs")
+        differences = {(tool, event): [] for tool in tools if tool != "Cyclemeter" for event in EVENTS}
+        for trial in range(options.pairs):
+            # Keep the outer loop, warm-up and number of markers constant. Only the inner work doubles.
+            readings = {tool: {} for tool in tools}
+            order = [(tool, size) for size in (rounds, 2 * rounds) for tool in tools]
+            for tool, size in (order if trial % 2 == 0 else reversed(order)):
+                initial = cpu_snapshot(options.cpu)
+                data = measure(options, tool, size, batch)
+                data["noise"] = noise_summary(initial, cpu_snapshot(options.cpu))
+                readings[tool][size] = data
+                if tool == "Cyclemeter":
+                    if backend is not None and data["backend"] != backend:
+                        raise ValueError("Cyclemeter counter access changed across measurements")
+                    backend = data["backend"]
+            slopes = {tool: {event: incremental(data[rounds], data[2 * rounds], event, batch)
+                             for event in EVENTS} for tool, data in readings.items()}
+            for (tool, event), values in differences.items():
+                values.append(100 * (slopes["Cyclemeter"][event] / slopes[tool][event] - 1))
+            trials.append(dict(rounds=rounds, batch=batch, pair=trial + 1, readings=readings, incremental=slopes))
+        ratings = [reading["quality"] for trial in trials[-options.pairs:]
+                   for reading in trial["readings"]["Cyclemeter"].values()]
+        print(f"Cyclemeter stable runs {ratings.count('stable')}/{len(ratings)}")
+        for (tool, event), values in differences.items():
+            print(f"Cyclemeter vs {tool} {event}: median signed difference {statistics.median(values):+.5f}%, "
+                  f"median absolute difference {statistics.median(map(abs, values)):.5f}%")
+    return dict(host=host, samples=options.samples, backend=backend, trials=trials,
+                likwid_events=options.likwid_events if "LIKWID" in tools else None)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("benchmark")
+    parser.add_argument("--cpu", type=int, action="append", required=True, help="repeat to test CPUs sequentially")
+    parser.add_argument("--rounds", type=int, action="append", help="repeat for a sweep, default 1000")
+    parser.add_argument("--pairs", type=int, default=12)
+    parser.add_argument("--samples", type=int, default=2000)
+    parser.add_argument("--batch", type=int, help="operations per sample, default automatic")
+    parser.add_argument("--likwid", choices=("auto", "required", "off"), default="auto")
+    parser.add_argument("--likwid-events", help="LIKWID user instructions and cycles event string in that order")
+    parser.add_argument("--output", type=Path, help="new JSON file for raw observations and incremental counts")
+    args = parser.parse_args()
+    if (args.pairs < 1 or min(args.cpu) < 0 or len(set(args.cpu)) != len(args.cpu) or not 100 <= args.samples <= 1000000
+            or any(not 1 <= r <= 2147483647 for r in args.rounds or [])
+            or (args.batch is not None and not 1 <= args.batch <= 65536)):
+        parser.error("invalid CPU, pairs, rounds, samples or batch size")
+    try:
+        runs = [compare(argparse.Namespace(**{**vars(args), "cpu": cpu})) for cpu in args.cpu]
+        if args.output:
+            with args.output.open("x", encoding="utf-8") as file:
+                json.dump({"runs": runs}, file, indent=2, allow_nan=False)
+    except (OSError, ValueError, KeyError, TypeError, StopIteration, subprocess.SubprocessError) as error:
+        print(f"reference failed: {error}", file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("benchmark")
-    parser.add_argument("--cpu", type=int, required=True)
-    parser.add_argument("--rounds", type=int, default=1000)
-    parser.add_argument("--pairs", type=int, default=12)
-    args = parser.parse_args()
-    if args.pairs < 1 or args.rounds < 1 or args.cpu < 0:
-        parser.error("positive pairs and rounds and a nonnegative CPU are required")
-    try:
-        compare(args)
-    except (OSError, ValueError, KeyError, StopIteration, subprocess.CalledProcessError) as error:
-        print(f"reference failed: {error}", file=sys.stderr)
-        sys.exit(2)
+    sys.exit(main())

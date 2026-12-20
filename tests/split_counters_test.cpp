@@ -11,6 +11,8 @@
 #include <string>
 
 #ifdef CYCLEMETER_TEST_PERF_ATTRIBUTES
+#include <sched.h>
+#include <thread>
 #include "perf_events/counter_group.h"
 #endif
 
@@ -42,6 +44,44 @@ TEST(SplitCountersTest, RejectsAmbiguousModesAndChecksTheSharedSlotBudget)
 }
 
 #ifdef CYCLEMETER_TEST_PERF_ATTRIBUTES
+TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
+{
+    cpu_set_t allowed;
+    if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0 || CPU_COUNT(&allowed) < 2)
+        GTEST_SKIP() << "two allowed CPUs required";
+    configure(split_options());
+    reset();
+    Region& block = region("migration");
+    std::thread worker(
+        [&]
+        {
+            std::size_t cpu = 0;
+            const auto pin_next = [&]
+            {
+                while (cpu < CPU_SETSIZE && !CPU_ISSET(cpu, &allowed))
+                    ++cpu;
+                if (cpu == CPU_SETSIZE)
+                    return false;
+                cpu_set_t target;
+                CPU_ZERO(&target);
+                CPU_SET(cpu, &target);
+                ++cpu;
+                return sched_setaffinity(0, sizeof(target), &target) == 0;
+            };
+            ASSERT_TRUE(pin_next());
+            const ScopedMeasurement scope(block);
+            EXPECT_TRUE(pin_next());
+        });
+    worker.join();
+    const auto report = measured("migration");
+    EXPECT_EQ(report.cpu_observations, 1U);
+    EXPECT_EQ(report.cpu_migrations, 1U);
+    EXPECT_EQ(report.interrupted_samples, 1U);
+    EXPECT_EQ(report.discarded_samples, 1U);
+    EXPECT_EQ(report.latency_ns.samples, 0U);
+    EXPECT_EQ(report.all_latency_ns.samples, 1U);
+}
+
 TEST(SplitCountersTest, LinuxEventsUseIndependentPrivilegeFiltersInTheSameGroup)
 {
     using detail::PerfScope;

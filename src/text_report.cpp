@@ -205,6 +205,10 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
     {
         Line samples(out, "samples");
         samples.field("   ", grouped(region.latency_ns.samples));
+        if (!region.operations_per_sample)
+            samples.note("mixed or incomplete batches");
+        else if (region.operations_per_sample > 1)
+            samples.note(grouped(std::uint64_t{region.operations_per_sample}) + " operations per sample");
         if (region.interrupted_samples > 0)
         {
             samples.note("interrupted " + grouped(region.interrupted_samples) +
@@ -213,6 +217,11 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
         if (region.skipped_executions > 0)
             samples.note("skipped " + grouped(region.skipped_executions) + " (counted, not measured)");
     }
+    out << "    quality       " << region.quality() << ", CPU migrations ";
+    if (region.cpu_observations)
+        out << region.cpu_migrations << " in " << region.cpu_observations << " observations\n";
+    else
+        out << "unavailable\n";
     if (region.counter_schedule_changes || region.instrument_disturbances || region.counter_read_failures ||
         region.counter_coverage_gaps || region.invalid_timestamps)
     {

@@ -202,7 +202,8 @@ Each region then shows:
 
 | Line | Meaning |
 | --- | --- |
-| `samples` | Executions that are in the statistics. `interrupted` counts executions that are not: the thread was switched out during the block, or the instrument did one-time setup inside it. `skipped` counts executions that sampling counted without measuring them. |
+| `samples` | Valid latency samples. `interrupted` counts executions affected by a counter schedule change, CPU migration or instrument setup. These are excluded by default. `skipped` counts executions passed over by sampling. |
+| `quality` | A diagnostic for repeatable workloads and the number of CPU migrations observed at measurement boundaries. |
 | `latency ns` | Wall-clock time of the retained executions. |
 | `all measured latency ns` | Includes the measured executions excluded by the interrupt filter. Shown when the filter removed valid latency readings. |
 | `sample quality` | Counter schedule changes, instrument setup, failed reads, counter coverage gaps and backward timestamps. One sample can contribute to multiple counts. |
@@ -232,7 +233,31 @@ How to read it:
 - Live reports snapshot one worker's region at a time. Collect CI reports after all work has finished so the
   counts describe the same run across all workers and regions.
 
-The JSON report carries the same data:
+### Measurement quality
+
+`RegionReport::quality()` and the JSON field `quality` use the first matching rule below.
+
+| Value | Condition |
+| --- | --- |
+| `incomplete` | Retained batches have mixed sizes or a measured batch threw an exception. |
+| `insufficient` | Fewer than 100 valid latency samples remain. |
+| `incomplete` | Any invalid timestamp, failed counter read, counter coverage gap or requested primary or kernel event with fewer readings than eligible samples. |
+| `noisy` | More than 1% of measured executions were interrupted, or latency or measured primary cycles have a nonpositive median or p90 above 1.25 times the median. |
+| `stable` | None of the above. |
+
+This is a diagnostic for repeated work of similar cost. Variable inputs can legitimately look noisy.
+A stable result does not establish absolute accuracy. Inspect kernel distributions separately.
+`discarded_samples` counts actual exclusions even if the filter was changed mid-run. The interruption
+rate uses `counter_eligible_samples + discarded_samples`. A single execution can have several causes
+and contributes at most once to the interruption count.
+
+On Linux with the perf backend compiled in, Cyclemeter reads the CPU ID outside the counter windows.
+`cpu_observations` counts pairs with two valid IDs. Different endpoints increment `cpu_migrations`.
+Zero observations means migration data is unavailable. A thread that returns to the original CPU
+between reads can go undetected. Virtual CPU IDs cannot show host thread movement.
+
+The JSON report carries the same data. New fields extend schema version 2. Rebuild applications
+against the matching library when updating the C++ headers.
 
 ```json
 {
@@ -242,6 +267,7 @@ The JSON report carries the same data:
                   "measured_threads": 1, "threads_without_counters": 0, "timestamp_source": "tsc", "...": "..."},
   "regions": [
     {"name": "sum_of_squares", "interrupted_samples": 5, "skipped_executions": 0, "counter_eligible_samples": 9995,
+     "cpu_observations": 10000, "cpu_migrations": 0, "discarded_samples": 5, "quality": "noisy", "operations_per_sample": 1,
      "latency_ns": {"samples": 9995, "minimum": 381, "mean": 488.8, "median": 431, "p90": 603, "p99": 816, "maximum": 54702},
      "cycles": {"samples": 9995, "minimum": 1770, "mean": 2139, "median": 1936, "p90": 2720, "p99": 3552, "maximum": 12423},
      "events": {"cycles": {"...": "..."}, "instructions": {"samples": 9995, "minimum": 9735, "mean": 9735, "maximum": 9737}}}
@@ -390,7 +416,10 @@ REGRESSION in 1 region(s) beyond the limits (instructions +1 %, cycles +5 %): re
 | `--counter-scope primary\|kernel` | Select primary counters (default) or independent kernel-only counters. |
 | `--min-counter-coverage PERCENT` | Require this valid-sample percentage in both reports. The default rejects a decrease wherever coverage is known. |
 | `--pair BEFORE AFTER` | Add an independent pair. Repeated comparisons require at least six pairs including the first two positional files. |
-| `--max-interrupted-percent PERCENT` | Limit interrupted executions as a share of all measured executions before filtering. Skipped executions do not count. Requires the interruption policy and eligible count. |
+| `--max-interrupted-percent PERCENT` | Limit interrupted executions as a share of all measured executions before filtering. Skipped executions do not count. Uses the eligible count and actual discards, falling back to the filter setting for older reports. |
+| `--require-stable` | Require a `stable` quality rating for each selected region on both sides. |
+| `--max-interrupts COUNT` | Limit the selected CPU's interrupt delta for each process run. Softirqs are tracked separately. |
+| `--max-frequency-change PERCENT` | Limit the absolute percentage change from start to end frequency for each process run. |
 | `--report-only` | Print regressions and coverage problems without failing an otherwise readable comparison. |
 
 | Exit status | Meaning |
@@ -432,12 +461,13 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCYCLEMETER_BUILD_BENCHMARKS=ON
 cmake --build build --target cyclemeter_accuracy
 bench=build/benchmarks/cyclemeter_accuracy
 export CYCLEMETER_COUNTER_ACCESS=system_call
+batch=$(taskset -c 4 "$bench" 1000 1 calibrate)
 python3 tools/run_pairs.py --cpu 4 --pairs 12 --output run-aa \
-    "$bench 1000 2000" "$bench 1000 2000" \
+    "$bench 1000 2000 measure $batch" "$bench 1000 2000 measure $batch" \
     --min-samples 1900 --require-exact-cycles --min-counter-coverage 99.9 --max-interrupted-percent 1
 ```
 
-For a positive control (A/B), change the second command to `"$bench 1020 2000"` and use a new
+For a positive control (A/B), change the second command to `"$bench 1020 2000 measure $batch"` and use a new
 directory. This adds 2% more loop iterations. The amount of extra work depends on the compiler.
 Then replace both commands with your own programs. Each must write one Cyclemeter JSON report
 to stdout. Send diagnostic output to stderr. Commands are split into arguments without a shell.
@@ -451,6 +481,16 @@ the requested CPU, model, kernel, architecture, hypervisor flag, governor when a
 elapsed time, pair, position, side and executable SHA-256. The hash covers the executable only.
 Keep the input, scripts, linked libraries and build settings fixed. A failed run leaves partial
 reports in place and returns 2.
+
+The runner records `run.noise` outside the measured code. It reads the selected CPU's
+`/proc/interrupts` and `/proc/softirqs` columns before and after each command. Deltas cover
+the whole process lifetime and include unrelated activity on that CPU. They cannot identify
+a specific interrupted sample. `start_khz` and `end_khz` come from `scaling_cur_freq`.
+`frequency_change_percent` is the absolute endpoint difference divided by the initial frequency
+and multiplied by 100. It can miss intervening changes. `frequency_transitions` records the delta
+of the cpufreq policy's `stats/total_trans` when exported. Unavailable readings and reset counters
+produce `null`. A requested guard fails if its evidence is missing. Choose limits from A/A runs
+of comparable duration on the target CPU.
 
 To compare saved reports, pass the first two files as usual, then add `--pair BEFORE AFTER` for
 each further pair in order. Use at least six independent pairs. Each file must be distinct.
@@ -469,30 +509,83 @@ are one run. Correlated load or a systematic order effect can invalidate the int
 - Incompatible data takes precedence over a regression, which takes precedence over uncertainty.
   No pairs are silently dropped. `--report-only` keeps the output and suppresses comparison failures.
 
-### Reference measurements
+### Batching short operations
 
-`cyclemeter_accuracy [rounds [samples [mode]]]` warms the workload, then defaults to 1,000 rounds
-per call and 2,000 calls (up to 1,000,000). `measure` requests user cycles and instructions, `split`
-adds independent kernel counts and `plain` runs without markers. This workload does arithmetic.
-Use a workload with system calls when testing kernel costs.
+Use the opt-in helpers in `<cyclemeter/benchmark.h>` for repeatable work. Normal measurements
+execute the block once. Calibration actually calls the operation, so keep its effects observable
+to the compiler and make sure repetition is safe. Restore any required input state before recording.
 
-```sh
-python3 benchmarks/perf_reference.py "$bench" --cpu 4 --pairs 12
+```cpp
+auto& block = cyclemeter::region("work");
+auto operation = [&] { do_work(); };
+const auto batch = cyclemeter::choose_batch_size(operation);
+for (unsigned sample = 0; sample < 2000; ++sample)
+    cyclemeter::measure_batch(block, batch, operation);
 ```
 
-The script measures uninstrumented runs of 20,000 and 40,000 calls with grouped `perf stat`
-user counters. It divides the difference by 20,000 to reduce startup bias, then compares it with
-Cyclemeter's per-call means. It rejects missing counts and multiplexing reported by perf.
-The reference includes loop control. Frequency changes, interrupts and different counter windows
-can affect the result. This comparison estimates agreement on this host.
+Calibration times five trials per size using a steady clock, starting at one operation and doubling
+up to the limit. It returns the first size whose median reaches the target, or the limit if reached
+first. The optional second and third arguments default to 10 microseconds and 65,536 operations.
+The target and limit must be positive. Calibration has no measurement markers of its own.
+Each measured batch contributes at most one sample. Divide the batch mean by
+`operations_per_sample` for mean cost per operation, including loop overhead. Batch percentiles
+describe whole batches and cannot recover individual tail latencies.
 
-For a LIKWID Marker API comparison, configure a separate build with
-`-DCYCLEMETER_BENCHMARK_LIKWID=ON` and build the same target. On a supported processor, select two
-user events in the order instructions, cycles using `likwid-perfctr -m` with the corresponding event
-names and counters for that CPU. Run the benchmark with `1000 2000 likwid`. It prints the two
-per-call counts in event order and elapsed wall time per call. Compare with `1000 2000 measure`
-on the same CPU. Both wall times include the workload. Check privilege filters and event definitions
-before comparing results. Unsupported CPUs or missing counters provide no reference.
+Use the same size in every worker and every run. A zero size throws `std::invalid_argument`.
+An exception from the operation closes the measurement and propagates to the caller. The partial
+batch is excluded from the regular distributions and its valid latency remains in `all_latency_ns`.
+Mixed sizes or a failed measured batch set `operations_per_sample` to zero until reset. The comparator
+rejects such regions and mismatched sizes. Older reports default to one operation per sample.
+
+### Reference measurements
+
+`cyclemeter_accuracy [rounds [samples [mode [batch|auto]]]]` defaults to 1,000 rounds per
+operation, 2,000 samples (up to 1,000,000), mode `measure` and batch size one. `auto` calibrates
+the batch size. `calibrate` prints the size for reuse. `measure` requests user cycles and instructions,
+`split` adds independent kernel counts and `plain` runs without markers. The arithmetic workload
+does not exercise kernel costs. Use a system call workload for those.
+
+The Linux reference script needs Python 3, `perf stat` and permission to count user events.
+Repeat `--cpu` and `--rounds` to test CPUs and workload sizes sequentially. Use available CPU IDs.
+
+```sh
+python3 benchmarks/perf_reference.py "$bench" --cpu 4 --cpu 6 --pairs 12 --samples 2000 \
+    --rounds 10 --rounds 100 --rounds 1000 --output reference.json
+```
+
+For each CPU and size R, the script calibrates one common batch size B or uses `--batch B`.
+It measures R and 2R rounds with the same number of batches, alternating the order between
+pairs. Each tool runs the same batch function in a separate process. Grouped `perf stat` counts
+the entire plain process with `instructions:u` and `cycles:u`. The other tools measure marked batches.
+For each tool, `(mean count per batch at 2R - mean count per batch at R) / B` estimates the
+incremental cost of R extra rounds per operation. Fixed warm-up, outer loop and marker costs cancel
+to the extent that they repeat. This does not estimate the absolute cost of one short call.
+
+For each event, the script reports the median signed and median absolute percentage difference
+relative to each reference. `--output` saves a new JSON file with per-CPU settings, paired readings,
+noise diagnostics and incremental counts. Missing or multiplexed perf counts, non-increasing
+counts, inconsistent counter access, migrations, counter or timestamp failures, incomplete event
+coverage and fewer than 95% retained Cyclemeter batches fail the comparison. Inspect the saved
+quality labels and interruptions. Noisy pairs remain visible. Run-to-run load and the different
+counting windows can affect agreement, especially for cycles.
+
+For an optional LIKWID reference, build against a LIKWID installation with the perf_event backend.
+
+```sh
+cmake -S . -B build-ref -DCMAKE_BUILD_TYPE=Release -DCYCLEMETER_BUILD_BENCHMARKS=ON \
+    -DCYCLEMETER_BENCHMARK_LIKWID=ON
+cmake --build build-ref --target cyclemeter_accuracy
+python3 benchmarks/perf_reference.py build-ref/benchmarks/cyclemeter_accuracy \
+    --cpu 4 --likwid required --output reference-likwid.json
+```
+
+`--likwid auto` uses the Marker API when the benchmark reports `likwid-perf` in `capabilities`
+mode. Otherwise it warns and continues with perf alone. `required` fails without support and
+`off` skips LIKWID. Once selected, a failed marker run fails the comparison. The script sets
+the process, CPU and two user events for the `likwid` mode. Check support and event meanings on
+the target processor. The AMD and Intel defaults can be overridden with
+`--likwid-events 'EVENT:COUNTER,EVENT:COUNTER'` in instructions, cycles order. All three tools
+can share the same kernel and hardware counters. Agreement cannot establish their absolute accuracy.
 
 ## Using Cyclemeter in your project
 

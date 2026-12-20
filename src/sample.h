@@ -42,6 +42,9 @@ struct Sample
     bool counter_coverage_gap;
     bool valid_latency = true;
     bool instrument_disturbed = false;
+    bool cpu_migrated = false;
+    bool cpu_observed = false;
+    std::uint32_t operations_per_sample = 1;
 };
 
 /// What a begin/end pair around an empty block reports: the cost of measuring itself.

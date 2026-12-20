@@ -98,6 +98,36 @@ class CompareReportsTest(unittest.TestCase):
             self.assertEqual(self.run_pairs(candidates[:-1] + [bad], "--min-counter-coverage", "99")[0], 2)
         self.assertEqual(self.run_pairs(candidates[:5])[0], 2)
 
+    def test_batch_and_quality_guards(self):
+        sample = dict(region("parse", 1000, 400), quality="stable")
+        self.assertEqual(self.run_tool([sample], [sample], "--require-stable")[0], 0)
+        for quality in ("noisy", "insufficient", "incomplete", None):
+            other = dict(sample, quality=quality)
+            self.assertEqual(self.run_tool([sample], [other], "--require-stable")[0], 2)
+            self.assertEqual(self.run_tool([sample], [other])[0], 0)
+        for size in (0, 2, True, -1):
+            self.assertEqual(self.run_tool([sample], [dict(sample, operations_per_sample=size)])[0], 2)
+        mixed = dict(sample, operations_per_sample=0)
+        self.assertEqual(self.run_tool([mixed], [mixed])[0], 2)
+
+    def test_guard_limits_are_inclusive_and_require_evidence_on_both_sides(self):
+        options = compare_reports.parse_arguments(["a", "b", "--max-interrupts", "10", "--max-frequency-change", "1"])
+        sample = region("parse", 1000, 400)
+        noise = dict(interrupts=10, frequency_change_percent=1)
+        report = dict(regions=[sample], run=dict(noise=noise))
+        self.assertFalse(compare_reports.evaluate_pair(report, report, options)[1])
+        for changes in (dict(interrupts=11), dict(interrupts=None), dict(frequency_change_percent=1.1),
+                        dict(frequency_change_percent=None), dict(frequency_change_percent=float("nan"))):
+            other = dict(report, run=dict(noise=dict(noise, **changes)))
+            self.assertTrue(compare_reports.evaluate_pair(other, report, options)[1])
+            self.assertTrue(compare_reports.evaluate_pair(report, other, options)[1])
+
+    def test_actual_discard_count_takes_priority_over_current_policy(self):
+        sample = dict(region("parse", 1000, 400), counter_eligible_samples=100, interrupted_samples=10,
+                      discarded_samples=5)
+        self.assertEqual(self.run_tool([sample], [sample], "--max-interrupted-percent", "9.5")[0], 2)
+        self.assertEqual(self.run_tool([sample], [sample], "--max-interrupted-percent", "9.6")[0], 0)
+
     def test_interrupted_limit_respects_the_filter_denominator(self):
         sample = dict(region("parse", 1000, 400), counter_eligible_samples=100, interrupted_samples=10)
         for discarded, expected in ((True, 0), (False, 2)):
@@ -130,6 +160,8 @@ class CompareReportsTest(unittest.TestCase):
         self.assertEqual(order.read_text(), "ABBA" * 3)
         report = json.loads((output / "002-after.json").read_text())
         self.assertEqual(report["environment"]["host"]["cpu"], cpu)
+        self.assertIn("frequency_change_percent", report["run"]["noise"])
+        self.assertIn("interrupts", report["run"]["noise"])
         self.assertEqual((report["run"]["pair"], report["run"]["position"]), (2, 1))
         self.assertEqual(subprocess.run(args, capture_output=True).returncode, 2)
         self.assertEqual(order.read_text(), "ABBA" * 3)

@@ -1,5 +1,6 @@
 #include "support.h"
 
+#include <cyclemeter/benchmark.h>
 #include <cyclemeter/cyclemeter.h>
 #include <cyclemeter/report.h>
 
@@ -29,6 +30,51 @@ protected:
         configure(options);
     }
 };
+
+TEST_F(MeasurementTest, BatchCalibrationIsBoundedAndOnlyTheBatchIsRecorded)
+{
+    keep_interrupted_samples();
+    unsigned calls = 0;
+    const auto work = [&] { ++calls; };
+    EXPECT_THROW(choose_batch_size(work, std::chrono::nanoseconds(0)), std::invalid_argument);
+    EXPECT_THROW(choose_batch_size(work, std::chrono::seconds(1), 0), std::invalid_argument);
+    const auto size = choose_batch_size(work, std::chrono::hours(1), 7);
+    ASSERT_EQ(size, 7U);
+    EXPECT_EQ(calls, 5U * (1 + 2 + 4 + 7));
+    calls = 0;
+    Region& block = region("batch");
+    EXPECT_THROW(measure_batch(block, 0, work), std::invalid_argument);
+    measure_batch(block, size, work);
+    EXPECT_EQ(calls, size);
+    EXPECT_EQ(executions_of(measured("batch")), 1U);
+    EXPECT_EQ(measured("batch").operations_per_sample, size);
+}
+
+TEST_F(MeasurementTest, InconsistentAndFailedBatchesCannotBeCompared)
+{
+    keep_interrupted_samples();
+    Region& block = region("mixed");
+    measure_batch(block, 3, [] { spin(10); });
+    std::thread worker([&] { measure_batch(block, 4, [] { spin(10); }); });
+    worker.join();
+    EXPECT_EQ(measured("mixed").operations_per_sample, 0U);
+    EXPECT_EQ(measured("mixed").quality(), "incomplete");
+    reset();
+    measure_batch(block, 2, [] { spin(10); });
+    EXPECT_EQ(measured("mixed").operations_per_sample, 2U);
+    EXPECT_THROW(measure_batch(block, 2, [] { throw std::runtime_error("failed"); }), std::runtime_error);
+    EXPECT_EQ(measured("mixed").operations_per_sample, 0U);
+    EXPECT_EQ(measured("mixed").quality(), "incomplete");
+    EXPECT_EQ(measured("mixed").latency_ns.samples, 1U);
+    EXPECT_EQ(measured("mixed").discarded_samples, 1U);
+    EXPECT_EQ(measured("mixed").all_latency_ns.samples, 2U);
+    reset();
+    EXPECT_THROW(measure_batch(block, 2, [] { throw std::runtime_error("failed"); }), std::runtime_error);
+    EXPECT_EQ(measured("mixed").quality(), "incomplete");
+    measure_batch(block, 2, [] { spin(10); });
+    EXPECT_EQ(measured("mixed").operations_per_sample, 0U);
+    EXPECT_EQ(measured("mixed").counter_eligible_samples, 1U);
+}
 
 TEST_F(MeasurementTest, SameNameAlwaysGivesTheSameRegion)
 {

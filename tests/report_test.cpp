@@ -91,6 +91,38 @@ bool is_structurally_valid_json(const std::string& json)
     return open.empty() && !in_string;
 }
 
+TEST(ReportTest, QualityChecksCoverageInterruptionsAndSpread)
+{
+    Report report;
+    RegionReport& block = report.regions.emplace_back();
+    block.name = "quality";
+    block.latency_ns.samples = 99;
+    EXPECT_EQ(block.quality(), "insufficient");
+    block.latency_ns.samples = 100;
+    block.counter_eligible_samples = 100;
+    block.latency_ns.median = 100;
+    block.latency_ns.p90 = 125;
+    block.interrupted_samples = 1;
+    block.cpu_observations = 100;
+    block.cpu_migrations = 1;
+    EXPECT_EQ(block.quality(), "stable");
+    EXPECT_TRUE(contains(as_json(report), R"("quality": "stable")"));
+    EXPECT_TRUE(contains(as_json(report), R"("cpu_migrations": 1)"));
+    EXPECT_TRUE(contains(as_text(report), "CPU migrations 1 in 100"));
+    block.interrupted_samples = 2;
+    EXPECT_EQ(block.quality(), "noisy");
+    block.interrupted_samples = 0;
+    block.latency_ns.p90 = 126;
+    EXPECT_EQ(block.quality(), "noisy");
+    block.latency_ns.p90 = 105;
+    block.kernel_events.push_back({HardwareEvent::cycles, {99, 1, 1, 1}});
+    EXPECT_EQ(block.quality(), "incomplete");
+    block.kernel_events.front().range.samples = 100;
+    EXPECT_EQ(block.quality(), "stable");
+    block.counter_read_failures = 1;
+    EXPECT_EQ(block.quality(), "incomplete");
+}
+
 TEST(ReportTest, EventsHaveStableNames)
 {
     EXPECT_EQ(name_of(HardwareEvent::cycles), "cycles");

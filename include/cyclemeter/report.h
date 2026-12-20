@@ -55,6 +55,9 @@ struct RegionReport
     RangeSummary event(HardwareEvent wanted) const noexcept;
     RangeSummary kernel_event(HardwareEvent wanted) const noexcept;
 
+    /// A diagnostic for repeatable workloads, not a confidence level or a guarantee of accuracy.
+    std::string_view quality() const noexcept;
+
     std::string name;
 
     /// Samples that were interrupted, see Options::discard_interrupted_samples. They are part of the
@@ -86,6 +89,11 @@ struct RegionReport
     std::uint64_t counter_eligible_samples = 0;
     DistributionSummary kernel_cycles;
     std::vector<EventSummary> kernel_events;
+    std::uint64_t discarded_samples = 0;
+    /// Operations in one measured batch, or zero for mixed or incomplete batches. Values remain per batch.
+    std::uint32_t operations_per_sample = 1;
+    std::uint64_t cpu_migrations = 0;
+    std::uint64_t cpu_observations = 0;
 };
 
 /// What one begin/end pair costs by itself. It is measured once per thread and subtracted from every sample.

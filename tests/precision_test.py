@@ -1,0 +1,118 @@
+"""Noise diagnostics and incremental hardware counter references."""
+
+import contextlib
+import io
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "benchmarks"))
+sys.path.insert(0, str(ROOT / "tools"))
+import perf_reference as reference
+import run_pairs
+
+
+class NoiseTest(unittest.TestCase):
+    def test_interrupt_rows_follow_cpu_header_and_exclude_global_totals(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "interrupts"
+            self.assertIsNone(run_pairs.interrupt_count(path, 2))
+            path.write_text("  CPU0 CPU2\n 7: 8 20 timer\nNMI: 3 1 non-maskable\nERR: 900\nMIS: 2\n")
+            self.assertEqual(run_pairs.interrupt_count(path, 2), 21)
+            self.assertEqual(run_pairs.interrupt_count(path, 0), 11)
+            self.assertIsNone(run_pairs.interrupt_count(path, 1))
+
+    def test_missing_frequency_and_reset_counts_stay_unknown(self):
+        start = dict(frequency_khz=2000, interrupts=10, softirqs=12, frequency_transitions=8)
+        end = dict(frequency_khz=1800, interrupts=15, softirqs=9, frequency_transitions=11)
+        result = run_pairs.noise_summary(start, end)
+        self.assertEqual(result["frequency_change_percent"], 10)
+        self.assertEqual(result["frequency_transitions"], 3)
+        self.assertEqual(result["interrupts"], 5)
+        self.assertIsNone(result["softirqs"])
+        end.update(frequency_khz=None, interrupts=None, frequency_transitions=None)
+        result = run_pairs.noise_summary(start, end)
+        for field in ("frequency_change_percent", "interrupts", "frequency_transitions"):
+            self.assertIsNone(result[field])
+
+
+class ReferenceTest(unittest.TestCase):
+    def setUp(self):
+        self.options = SimpleNamespace(cpu=4, rounds=[10], batch=None, samples=100, pairs=2,
+                                       benchmark="bench", likwid="required", likwid_events="INS:C0,CYC:C1")
+
+    def test_fixed_outer_cost_cancels_and_bad_counts_fail(self):
+        short = dict(cycles=1042)
+        self.assertEqual(reference.incremental(short, dict(cycles=2042), "cycles", 10), 100)
+        for count in (1042, 50, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                reference.incremental(short, dict(cycles=count), "cycles", 10)
+
+    def test_grouped_perf_counts_must_be_complete_and_unscheduled_time_is_rejected(self):
+        instructions = "5000;;instructions:u;300;100.00\n"
+        cycles = "1000;;cycles:u;300;100.00\n"
+        with patch.object(reference, "execute") as execute:
+            execute.return_value.stderr = instructions + cycles
+            self.assertEqual(reference.perf_counts(["bench"], 100), dict(instructions=50, cycles=10))
+            for bad in ("", cycles * 2, cycles.replace("100.00", "99.99"), cycles.replace("1000", "<not counted>")):
+                execute.return_value.stderr = instructions + bad
+                with self.assertRaises(ValueError):
+                    reference.perf_counts(["bench"], 100)
+
+    def test_marker_count_and_batch_must_match(self):
+        with patch.object(reference, "execute") as execute:
+            for count, size in ((99, 10), (100, 11)):
+                execute.return_value.stdout = json.dumps(dict(samples=count, batch_size=size))
+                with self.assertRaisesRegex(ValueError, "incomplete batch"):
+                    reference.measure(self.options, "LIKWID", 10, 10)
+
+    def test_cyclemeter_requires_full_counter_coverage_and_no_migration(self):
+        region = dict(name="work", counter_eligible_samples=95, discarded_samples=5,
+                      operations_per_sample=10, cpu_migrations=0, counter_read_failures=0,
+                      invalid_timestamps=0, counter_coverage_gaps=0, quality="noisy", interrupted_samples=5,
+                      events={name: dict(samples=95, mean=30) for name in reference.EVENTS})
+        with patch.object(reference, "execute") as execute:
+            def read(**changes):
+                report = dict(regions=[dict(region, **changes)], environment=dict(counter_access="system_call"))
+                execute.return_value.stdout = json.dumps(report)
+                return reference.measure(self.options, "Cyclemeter", 10, 10)
+            self.assertEqual(read()["samples"], 95)
+            for changes in (dict(counter_eligible_samples=94, discarded_samples=6), dict(cpu_migrations=1),
+                            dict(counter_read_failures=1), dict(counter_coverage_gaps=1), dict(invalid_timestamps=1),
+                            dict(events=dict(region["events"], cycles=dict(samples=94, mean=30)))):
+                with self.assertRaises(ValueError):
+                    read(**changes)
+
+    @patch.object(reference.os, "sched_setaffinity", create=True)
+    @patch.object(reference, "host_info", return_value={"model": "test"})
+    @patch.object(reference, "cpu_snapshot", return_value=dict(frequency_khz=None, interrupts=None,
+                                                                softirqs=None, frequency_transitions=None))
+    @patch.object(reference, "execute")
+    def test_order_reverses_and_calibration_is_shared(self, execute, snapshot, host, pin):
+        execute.side_effect = [SimpleNamespace(stdout="likwid-perf"), SimpleNamespace(stdout="16")]
+        calls = []
+
+        def observe(options, tool, rounds, batch):
+            calls.append((tool, rounds, batch))
+            return dict(backend="system_call", quality="stable", cycles=3 + rounds * batch,
+                        instructions=17 + 2 * rounds * batch)
+
+        with patch.object(reference, "measure", side_effect=observe), contextlib.redirect_stdout(io.StringIO()):
+            result = reference.compare(self.options)
+        pin.assert_called_once_with(0, {4})
+        self.assertEqual(len(calls), 12)
+        self.assertEqual(calls[:6], calls[6:][::-1])
+        self.assertEqual({call[2] for call in calls}, {16})
+        self.assertEqual(result["trials"][1]["incremental"]["LIKWID"]["instructions"], 20)
+        execute.side_effect = [SimpleNamespace(stdout="perf-only")]
+        with self.assertRaisesRegex(ValueError, "required"), contextlib.redirect_stdout(io.StringIO()):
+            reference.compare(self.options)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -43,20 +43,30 @@ struct RegionSamples
             counter_read_failures.add(1);
         if (sample.counter_coverage_gap)
             counter_coverage_gaps.add(1);
-        if (sample.schedule_changed || sample.instrument_disturbed)
+        if (sample.cpu_observed)
+            cpu_observations.add(1);
+        if (sample.cpu_migrated)
+            cpu_migrations.add(1);
+        const bool was_interrupted =
+            sample.schedule_changed || sample.instrument_disturbed || sample.cpu_migrated;
+        if (was_interrupted)
         {
             interrupted.add(1);
             if (sample.schedule_changed)
                 counter_schedule_changes.add(1);
             if (sample.instrument_disturbed)
                 instrument_disturbances.add(1);
-            if (discard_interrupted)
-            {
-                if (sample.valid_latency)
-                    discarded_latency_ticks.record(sample.latency_ticks);
-                return;
-            }
         }
+        if (!sample.operations_per_sample)
+            operations_per_sample.store(0);
+        if (!sample.operations_per_sample || (was_interrupted && discard_interrupted))
+        {
+            discarded_samples.add(1);
+            if (sample.valid_latency)
+                discarded_latency_ticks.record(sample.latency_ticks);
+            return;
+        }
+        include_batch_size(sample.operations_per_sample);
         counter_eligible_samples.add(1);
         if (sample.valid_latency)
             latency_ticks.record(sample.latency_ticks);
@@ -82,6 +92,10 @@ struct RegionSamples
     /// The smallest value seen for each quantity, as if a single sample had achieved them all.
     InstrumentCost smallest_values() const noexcept;
 
+    SingleWriterValue operations_per_sample{1};
+    SingleWriterValue cpu_observations;
+    SingleWriterValue cpu_migrations;
+    SingleWriterValue discarded_samples;
     SingleWriterValue interrupted;
     SingleWriterValue counter_schedule_changes;
     SingleWriterValue instrument_disturbances;
@@ -97,6 +111,13 @@ struct RegionSamples
     SingleWriterValue counter_eligible_samples;
 
 private:
+    void include_batch_size(std::uint64_t size) noexcept
+    {
+        const auto current = operations_per_sample.load();
+        if (current && current != size)
+            operations_per_sample.store(counter_eligible_samples.load() == 0 ? size : 0);
+    }
+
     // One writer per region. Readers request a pause before copying. A writer already in flight
     // need not wait: an odd or changed version makes the reader discard that copy.
     class Publication
