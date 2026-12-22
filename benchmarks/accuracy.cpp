@@ -121,6 +121,35 @@ bool control(int command, int acknowledgement, std::string_view request)
     const auto size = ::read(acknowledgement, buffer, sizeof(buffer));
     return size >= 3 && std::string_view(buffer, 3) == "ack";
 }
+
+int time_reference_blocks(unsigned rounds, unsigned samples, unsigned batch, bool perf, char** argv)
+{
+    unsigned command = 0, ack = 0;
+    if (perf && (!positive(argv[5], command) || !positive(argv[6], ack)))
+        return 2;
+    cyclemeter::warm_up([&] { run_batch(rounds, batch); });
+    const auto start = std::chrono::steady_clock::now();
+    if (perf)
+    {
+        for (unsigned i = 0; i < samples; ++i)
+        {
+            if (!control(static_cast<int>(command), static_cast<int>(ack), "enable\n"))
+                return 2;
+            run_batch(rounds, batch);
+            if (!control(static_cast<int>(command), static_cast<int>(ack), "disable\n"))
+                return 2;
+        }
+    }
+    else
+    {
+        for (unsigned i = 0; i < samples; ++i)
+            run_batch(rounds, batch);
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << std::setprecision(17) << std::chrono::duration<double, std::nano>(elapsed).count() / samples
+              << '\n';
+    return 0;
+}
 #endif
 
 // The standalone benchmark owns the registry. Keep both probes out of the workload report.
@@ -144,7 +173,7 @@ int main(int argc, char** argv)
     const std::string_view mode = argc > 3 ? argv[3] : "measure";
     unsigned batch = 1;
     const bool automatic = argc > 4 && std::string_view(argv[4]) == "auto";
-    if ((mode == "controlled" ? argc != 7 : argc > 5) ||
+    if (((mode == "controlled" || mode == "timed-perf") ? argc != 7 : argc > 5) ||
         (argc > 4 && !automatic && !positive(argv[4], batch)) || batch > 65536 ||
         (argc > 1 && !positive(argv[1], rounds)) || (argc > 2 && !positive(argv[2], samples)) ||
         samples > 1'000'000)
@@ -196,6 +225,8 @@ int main(int argc, char** argv)
     }
     const auto work = [&] { run_batch(rounds, batch); };
 #if defined(__linux__)
+    if (mode == "timed-plain" || mode == "timed-perf")
+        return time_reference_blocks(rounds, samples, batch, mode == "timed-perf", argv);
     if (mode == "controlled")
     {
         cyclemeter::warm_up(work);

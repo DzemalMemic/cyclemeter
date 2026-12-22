@@ -113,13 +113,23 @@ How it relates to the tools a C++ project usually has already:
 Across 11 Release runs on an Apple M4 using the portable backend, the median cost of an empty
 begin/end pair was **47.7 ns** when measured and **4.0 ns** when sampled out.
 
-### Cycle counts against perf stat and LIKWID
+### Cycle-count agreement and repeatability on Linux
 
-![Cyclemeter and LIKWID cycle-count differences relative to perf stat across three workloads](docs/benchmarks/reference-cycles.png)
+![Paired cycle-count differences versus perf stat and repeatability for all three tools at 10, 100 and 1,000 rounds](docs/benchmarks/reference-cycles.png)
 
-On a physical AMD Ryzen 5 3600XT, each workload used 12 paired comparisons. The dots show
-each pair and the diamonds mark the medians. The 10-round workload had the widest spread.
-Check each panel's scale. These readings compare incremental user-mode work in cycles.
+In 24 paired comparisons per workload on a Ryzen 5 3600XT, Cyclemeter's median difference
+from `perf stat` was **+0.276%** at 10 rounds, **+0.005%** at 100 and **+0.008%** at 1,000.
+The 90th percentile of the absolute difference was **1.67%** at 10 rounds and **0.40%**
+at 1,000. The bottom row shows each tool's run-to-run spread around its own median.
+
+### Per-block instrumentation overhead on Linux
+
+![Added wall time for one measurement window per block with Cyclemeter, perf stat and LIKWID](docs/benchmarks/reference-overhead.png)
+
+With one measurement window per block, median added wall time across the three workloads was
+**128–129 ns** with Cyclemeter RDPMC, about **27 µs** with LIKWID Marker API, and **55–56 µs**
+with `perf stat` controlled by an acknowledged enable/disable pair for every block.
+The plain workload took about **9 ns** at 10 rounds and **1.43 µs** at 1,000 rounds.
 
 ### RDPMC sensitivity
 
