@@ -3,6 +3,9 @@ name: Cyclemeter CI
 on:
   push:
   pull_request:
+  schedule:
+    - cron: '13 12 * * 2'
+      timezone: 'Europe/Sarajevo'
   workflow_dispatch:
     inputs:
       linux_pmu:
@@ -16,6 +19,7 @@ permissions:
 jobs:
   build-and-test:
     name: ${{ matrix.runner }} build and tests
+    if: github.event_name != 'schedule'
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +54,10 @@ jobs:
 
   linux-pmu:
     name: Linux hardware counters
-    if: github.event_name == 'workflow_dispatch' && inputs.linux_pmu && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && inputs.linux_pmu &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: [self-hosted, linux, x64, cyclemeter-pmu]
     timeout-minutes: 15
     steps:
