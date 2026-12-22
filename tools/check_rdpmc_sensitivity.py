@@ -22,6 +22,8 @@ CYCLE_LIMIT_PERCENT = 0.05
 ROUNDS = 1000
 SEED = 20261222
 SERIES = ("aa", "positive")
+SAMPLE_PAUSE_SECONDS = 0.4
+INTERRUPTED_WINDOW_ERROR = "cyclemeter: no uninterrupted counter window"
 
 
 def cycle_estimate(report: dict) -> float:
@@ -61,6 +63,48 @@ def save(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
+def measure_pair(benchmark: Path, cpu: int, environment: dict, index: int, series: str, order: tuple):
+    can_retry = True
+    while True:
+        reports = {}
+        estimates = {}
+        for side in order:
+            rounds = ROUNDS + 1 if series == "positive" and side == "after" else ROUNDS
+            try:
+                execution = subprocess.run(
+                    ["taskset", "-c", str(cpu), str(benchmark), str(rounds), str(SAMPLES), "short", str(BATCH)],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=40,
+                    env=environment,
+                )
+                report = json.loads(execution.stdout)
+                estimates[side] = cycle_estimate(report)
+            except (ValueError, TypeError, OSError, OverflowError, subprocess.SubprocessError) as error:
+                stderr = getattr(error, "stderr", None)
+                if (
+                    can_retry
+                    and isinstance(error, subprocess.CalledProcessError)
+                    and error.returncode == 2
+                    and (stderr or "").strip() == INTERRUPTED_WINDOW_ERROR
+                ):
+                    print(
+                        f"{series} pair {index} {side}: no uninterrupted counter window. Retrying the whole pair once.",
+                        flush=True,
+                    )
+                    can_retry = False
+                    time.sleep(SAMPLE_PAUSE_SECONDS)
+                    break
+                detail = f" ({stderr.strip()})" if stderr else ""
+                raise ValueError(f"{series} pair {index} {side}: {error}{detail}") from error
+            reports[side] = {"rounds": rounds, "benchmark": report}
+            time.sleep(SAMPLE_PAUSE_SECONDS)
+        else:
+            change = 100 * (estimates["after"] / estimates["before"] - 1)
+            return reports, change
+
+
 def run_check(benchmark: Path, cpu: int, output: Path) -> int:
     benchmark = benchmark.resolve()
     digest = hashlib.sha256(benchmark.read_bytes()).hexdigest()
@@ -69,24 +113,7 @@ def run_check(benchmark: Path, cpu: int, output: Path) -> int:
     changes = {series: [] for series in SERIES}
     print(f"Collecting {PAIRS} pairs per series with RDPMC on CPU {cpu}, fixed batch {BATCH}.", flush=True)
     for index, series, order in pair_order():
-        reports = {}
-        estimates = {}
-        for side in order:
-            rounds = ROUNDS + 1 if series == "positive" and side == "after" else ROUNDS
-            try:
-                execution = subprocess.run(
-                    ["taskset", "-c", str(cpu), str(benchmark), str(rounds), str(SAMPLES), "short", str(BATCH)],
-                    check=True, capture_output=True, text=True, timeout=40, env=environment,
-                )
-                report = json.loads(execution.stdout)
-                estimates[side] = cycle_estimate(report)
-            except (ValueError, TypeError, OSError, OverflowError, subprocess.SubprocessError) as error:
-                stderr = getattr(error, "stderr", None)
-                detail = f" ({stderr.strip()})" if stderr else ""
-                raise ValueError(f"{series} pair {index} {side}: {error}{detail}") from error
-            reports[side] = {"rounds": rounds, "benchmark": report}
-            time.sleep(0.4)
-        change = 100 * (estimates["after"] / estimates["before"] - 1)
+        reports, change = measure_pair(benchmark, cpu, environment, index, series, order)
         changes[series].append(change)
         save(output / f"{series}-{index:02d}.json",
              {"pair": index, "order": order, "change_pct": change, "reports": reports})

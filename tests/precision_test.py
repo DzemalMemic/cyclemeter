@@ -5,6 +5,7 @@ import io
 import json
 import math
 from pathlib import Path
+from subprocess import CalledProcessError
 from types import SimpleNamespace
 import sys
 import tempfile
@@ -20,6 +21,71 @@ import run_pairs
 
 
 class RdpmcSensitivityTest(unittest.TestCase):
+    @staticmethod
+    def rdpmc_report(cycles):
+        return SimpleNamespace(
+            stdout=json.dumps(
+                dict(
+                    backend="user_space",
+                    samples=180,
+                    step=512,
+                    pilot_limited=False,
+                    cycles_per_operation=cycles,
+                )
+            )
+        )
+
+    def test_interrupted_second_side_retries_both_sides_in_order(self):
+        pairs = [(index, series, ("after", "before")) for series in ("positive", "aa") for index in range(1, 25)]
+        interrupted = CalledProcessError(2, "benchmark", stderr="cyclemeter: no uninterrupted counter window\n")
+        executions = [self.rdpmc_report(101), interrupted]
+        executions.extend(self.rdpmc_report(cycles) for cycles in [100.1, 100] * 24 + [100] * 48)
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "results"
+            with (
+                patch.object(sensitivity, "pair_order", return_value=pairs),
+                patch.object(sensitivity, "host_info", return_value={}),
+                patch.object(sensitivity.time, "sleep"),
+                patch.object(sensitivity.subprocess, "run", side_effect=executions) as run,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(sensitivity.run_check(Path(__file__), 2, output), 0)
+
+            self.assertEqual([call.args[0][-4] for call in run.call_args_list[:4]], ["1001", "1000", "1001", "1000"])
+            self.assertEqual(run.call_count, 98)
+            pair = json.loads((output / "positive-01.json").read_text())
+            self.assertEqual(pair["reports"]["after"]["benchmark"]["cycles_per_operation"], 100.1)
+            self.assertEqual(pair["reports"]["before"]["benchmark"]["cycles_per_operation"], 100)
+            self.assertAlmostEqual(pair["change_pct"], 0.1)
+
+    def test_cli_returns_not_comparable_after_retry_or_for_other_errors(self):
+        diagnostic = "cyclemeter: no uninterrupted counter window"
+        interrupted = CalledProcessError(2, "benchmark", stderr=diagnostic)
+        cases = (
+            ("interrupted twice", [interrupted, interrupted], 2),
+            ("different exit code", [CalledProcessError(1, "benchmark", stderr=diagnostic)], 1),
+            ("different stderr", [CalledProcessError(2, "benchmark", stderr="counter unavailable")], 1),
+            ("additional error", [CalledProcessError(2, "benchmark", stderr=f"{diagnostic}\ncounter unavailable")], 1),
+        )
+        for case, executions, expected_launches in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "results"
+                argv = ["check_rdpmc_sensitivity.py", __file__, "--cpu", "2", "--output", str(output)]
+                with (
+                    patch.object(sys, "argv", argv),
+                    patch.object(sensitivity, "resolve_cpu", return_value=2),
+                    patch.object(sensitivity, "pair_order", return_value=[(1, "positive", ("before", "after"))]),
+                    patch.object(sensitivity.time, "sleep"),
+                    patch.object(sensitivity.subprocess, "run", side_effect=executions) as run,
+                    contextlib.redirect_stdout(io.StringIO()),
+                    contextlib.redirect_stderr(io.StringIO()) as stderr,
+                ):
+                    self.assertEqual(sensitivity.main(), 2)
+                self.assertIn("NOT COMPARABLE", stderr.getvalue())
+                self.assertEqual(run.call_count, expected_launches)
+                self.assertFalse(list(output.iterdir()))
+
     def test_only_clean_aa_and_detected_positive_control_pass(self):
         self.assertEqual(sensitivity.check_status(0, 1), 0)
         for aa_status, positive_status in ((1, 0), (1, 1), (1, 3), (0, 0), (3, 0)):
