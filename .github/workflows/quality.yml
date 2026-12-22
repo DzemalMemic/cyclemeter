@@ -1,0 +1,54 @@
+name: Cyclemeter CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.runner }} build and tests
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            portable: "OFF"
+          - runner: macos-15
+            portable: "ON"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtest-dev ninja-build clang-format-19 clang-tidy-19
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: |
+          brew install googletest ninja
+          echo "CMAKE_PREFIX_PATH=$(brew --prefix googletest)" >> "$GITHUB_ENV"
+      - name: Check C++ formatting
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          git ls-files -z -- '*.cpp' '*.h' '*.hpp' '*.cc' '*.cxx' |
+            xargs -0 clang-format-19 --dry-run --Werror
+      - name: Build with warnings as errors
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS=-Werror \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCYCLEMETER_BUILD_TESTS=ON \
+            -DCYCLEMETER_FORCE_PORTABLE=${{ matrix.portable }}
+          cmake --build build --parallel 2
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Run clang-tidy
+        if: runner.os == 'Linux'
+        run: run-clang-tidy-19 -p build -j 2 -quiet

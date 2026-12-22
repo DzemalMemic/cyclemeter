@@ -956,10 +956,13 @@ both report writers and the comparison tool. Tests that need hardware counters s
 Set `CYCLEMETER_REQUIRE_SPLIT_COUNTERS=1` on a kernel-capable Linux test runner to make the split-counter test
 fail if the independent user and kernel counters cannot be read.
 
-GitHub Actions builds and tests the Linux backend on Ubuntu and the portable backend on macOS with
-`-Werror`. The Linux hardware job uses a dedicated `cyclemeter-pmu` runner on the default branch.
-It runs on Tuesdays at 12:13 in the `Europe/Sarajevo` time zone. To run it manually, enable
-the `linux_pmu` input. On a Linux x86-64 machine with PMU access, run `bash scripts/verify-pmu.sh build`
+Cyclemeter CI builds and tests the Linux backend on Ubuntu and the portable backend on macOS with
+`-Werror`. The Ubuntu job checks tracked C++ files with `clang-format-19` and runs `clang-tidy-19`
+using the build's compilation database.
+
+The separate Cyclemeter Linux PMU workflow uses the `cyclemeter-pmu` runner on `main`. It runs on
+Tuesdays at 12:13 in `Europe/Sarajevo`. The `linux_pmu` input is enabled by default in manual runs.
+On a Linux x86-64 machine with PMU access, run `bash scripts/verify-pmu.sh build`
 after building with tests and benchmarks enabled. It checks the backend reported by ordinary regions
 and automatic batches before running the tests with each backend.
 
