@@ -44,9 +44,18 @@ class RegionComparison(NamedTuple):
     cycles: Change
 
 
+def unique_json_object(pairs) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        result[key] = value
+    return result
+
+
 def load_report(path: str) -> dict:
     with open(path, encoding="utf-8") as report_file:
-        return json.load(report_file)
+        return json.load(report_file, object_pairs_hook=unique_json_object)
 
 
 def regions_by_name(report: dict) -> Dict[str, dict]:
@@ -88,7 +97,7 @@ def comparison_value(region: dict, event: str, statistic: str, scope: str) -> Op
     if sample_count(summary) == 0:
         return None
     value = summary[statistic]
-    if not math.isfinite(value) or value < 0:
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
         raise ValueError(f"invalid {event} {statistic} {value!r}")
     return value
 

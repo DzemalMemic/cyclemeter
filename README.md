@@ -48,13 +48,14 @@ sum_of_squares
     branch misses             min           0  mean         0.5  max          19  0.10 % of branches
 ```
 
-Contents: [Why measure this way](#why-measure-this-way) · [Requirements](#requirements) ·
+Contents: [Why measure this way](#why-measure-this-way) · [Benchmark results](#benchmark-results) ·
+[Requirements](#requirements) ·
 [Quick start](#quick-start) · [Measuring a block](#measuring-a-block) · [Reading the report](#reading-the-report) ·
 [Choosing what to count](#choosing-what-to-count) · [Sampling a hot path](#sampling-a-hot-path) ·
 [Counting kernel mode](#counting-kernel-mode) · [Comparing two runs](#comparing-two-runs) ·
 [Using Cyclemeter in your project](#using-cyclemeter-in-your-project) · [Getting trustworthy numbers](#getting-trustworthy-numbers) ·
 [How a sample is taken](#how-a-sample-is-taken) · [Limits](#limits) · [Troubleshooting](#troubleshooting) ·
-[Building and testing](#building-and-testing) · [Layout](#layout)
+[Building and testing](#building-and-testing) · [Security](#security) · [Layout](#layout)
 
 ## Why measure this way
 
@@ -102,6 +103,34 @@ How it relates to the tools a C++ project usually has already:
 | Google Benchmark | How long a function takes in isolation, in a loop. | Counters per block, inside the real program as well as in a benchmark. |
 | `perf stat`, `perf record` | Counters for the whole process, or where samples land. | Exact counts for one named block, per execution, with percentiles. |
 | A trace profiler | When each scope ran and how long, on a timeline. | What each scope cost the processor, summarised over all executions. |
+
+## Benchmark results
+
+### Instrumentation overhead
+
+![Median empty begin/end pair cost of 47.7 ns when measured and 4.0 ns when sampled out](docs/benchmarks/instrument-overhead.png)
+
+Across 11 Release runs on an Apple M4 using the portable backend, the median cost of an empty
+begin/end pair was **47.7 ns** when measured and **4.0 ns** when sampled out.
+
+### Cycle counts against perf stat and LIKWID
+
+![Cyclemeter and LIKWID cycle-count differences relative to perf stat across three workloads](docs/benchmarks/reference-cycles.png)
+
+On a physical AMD Ryzen 5 3600XT, each workload used 12 paired comparisons. The dots show
+each pair and the diamonds mark the medians. The 10-round workload had the widest spread.
+Check each panel's scale. These readings compare incremental user-mode work in cycles.
+
+### RDPMC sensitivity
+
+![A/A interval below the +0.05% threshold and positive-control interval entirely above it](docs/benchmarks/rdpmc-sensitivity.png)
+
+With a fixed batch of 2,048 and 24 pairs per control, A/A measured **+0.0023%** in cycles.
+Increasing the workload from 1,000 to 1,001 rounds measured **+0.0811%**. The positive-control
+95% interval was **+0.0688% to +0.1034%**, above the **+0.05%** threshold.
+
+See the [benchmark data, methods and commands](docs/benchmarks/README.md) to audit the figures,
+regenerate them or repeat the measurements.
 
 ## Requirements
 
@@ -874,7 +903,7 @@ Known limits:
 | The program runs much slower while measuring | Counter reads trap to a hypervisor. Results stay correct; measure fewer or larger blocks, or measure on bare metal. |
 | `timestamps … (not marked invariant by the processor)` | Usual in virtual machines. Latency then depends on how steady that counter is on the machine; cycles and instructions are not affected. |
 | `std::logic_error` from `configure()` | The events or kernel mode were changed after a thread had measured. Choose both before the first measurement; `measure_one_in` and `discard_interrupted_samples` may change later. |
-| `user mode only (the kernel refused to count kernel mode)` | The process may not count the kernel. Set `kernel.perf_event_paranoid` to 1 or lower, or give the process `CAP_PERFMON`. |
+| `user mode only (the kernel refused to count kernel mode)` | The process may not count kernel events. For a dedicated benchmark that needs them, grant `CAP_PERFMON` to the measuring process or service. |
 | Mean and maximum jump with `count_kernel_mode` | Interrupts that arrive during a block are counted with it. Compare minimum and median. |
 | Numbers of a nested block look inflated | First check instructions; cycles of an enclosing block keep a small cost per inner block. See [Limits](#limits). |
 | `CYCLEMETER_COUNTER_ACCESS=user_space` or `=system_call` | Environment variable that overrides how counters are read, for diagnosis. |
@@ -928,10 +957,11 @@ Set `CYCLEMETER_REQUIRE_SPLIT_COUNTERS=1` on a kernel-capable Linux test runner 
 fail if the independent user and kernel counters cannot be read.
 
 GitHub Actions builds and tests the Linux backend on Ubuntu and the portable backend on macOS with
-`-Werror`. The manually dispatched Linux hardware job uses a dedicated `cyclemeter-pmu` runner on the
-default branch. On a Linux x86-64 machine with PMU access, run `bash scripts/verify-pmu.sh build` after
-building with tests and benchmarks enabled. It checks the backend reported by ordinary regions and
-automatic batches before running the tests with each backend.
+`-Werror`. The Linux hardware job uses a dedicated `cyclemeter-pmu` runner on the default branch.
+It runs on Tuesdays at 12:13 in the `Europe/Sarajevo` time zone. To run it manually, enable
+the `linux_pmu` input. On a Linux x86-64 machine with PMU access, run `bash scripts/verify-pmu.sh build`
+after building with tests and benchmarks enabled. It checks the backend reported by ordinary regions
+and automatic batches before running the tests with each backend.
 
 The hardware job also runs the RDPMC sensitivity check with a fixed batch of 2,048 operations and
 24 pairs each for A/A and a positive control (1,001 workload rounds versus 1,000). The upper bound
@@ -950,6 +980,16 @@ locally, use
 - a shared library,
 - the formatting check,
 - an installed package used by another project, and the library added as a subdirectory of a C++23 project.
+
+## Security
+
+Use a dedicated account for a self-hosted PMU runner. The project's runner grants that service
+`CAP_PERFMON` and admits only the Linux PMU job from the canonical workflow on `main`.
+Keep PMU access scoped to the benchmark process or service. Without PMU access, Cyclemeter
+can still report latency.
+
+Use reports from trusted benchmark runs. The comparison gate rejects duplicate JSON keys
+and invalid counter statistics as unreadable reports with exit status 2.
 
 ## Layout
 

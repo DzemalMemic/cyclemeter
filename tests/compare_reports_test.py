@@ -64,6 +64,32 @@ class CompareReportsTest(unittest.TestCase):
             status = compare_reports.main([*args, *options])
         return status, output.getvalue()
 
+    def test_boolean_counter_statistics_are_rejected(self):
+        original = region("parse", 1000, 400)
+        for event, statistic in (("instructions", "mean"), ("cycles", "median")):
+            with self.subTest(event=event, statistic=statistic):
+                updated = region("parse", 1000, 400)
+                summary = updated["cycles"] if event == "cycles" else updated["events"][event]
+                summary[statistic] = True
+                status, output = self.run_tool([original], [updated])
+                self.assertEqual(status, 2)
+                self.assertIn(f"invalid {event} {statistic}", output)
+
+    def test_duplicate_cycle_median_key_is_rejected(self):
+        sample = region("parse", 1000, 400)
+        baseline = self.write_report("baseline.json", [sample], {})
+        candidate = pathlib.Path(self.write_report("candidate.json", [sample], {}))
+        report = candidate.read_text(encoding="utf-8")
+        original = '"median": 400,'
+        self.assertIn(original, report)
+        candidate.write_text(report.replace(original, f"{original} {original}", 1), encoding="utf-8")
+
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            status = compare_reports.main([baseline, str(candidate)])
+        self.assertEqual(status, 2)
+        self.assertIn("duplicate JSON key 'median'", output.getvalue())
+
     def test_repeated_pairs_use_the_interval_instead_of_one_outlier(self):
         stable = region("parse", 1010, 400)
         spike = region("parse", 2000, 1000)
