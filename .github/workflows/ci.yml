@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: '13 12 * * 2'
       timezone: 'Europe/Sarajevo'
-    # Temporary diagnostics for December 22, 2026.
-    - cron: '7 14 22 12 *'
-      timezone: 'Europe/Sarajevo'
   workflow_dispatch:
     inputs:
       linux_pmu:
