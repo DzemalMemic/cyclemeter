@@ -1,0 +1,17 @@
+[Unit]
+Description=Dispatch a missing Cyclemeter GitHub PMU run
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/cyclemeter-pmu-weekly.py dispatch
+TimeoutStartSec=25min
+DynamicUser=yes
+StateDirectory=cyclemeter-pmu-fallback
+StateDirectoryMode=0700
+LoadCredential=github-token:/etc/cyclemeter-pmu-fallback/github-token
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

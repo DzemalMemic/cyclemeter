@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the weekly Cyclemeter PMU schedule
+
+[Timer]
+OnCalendar=Tue *-*-* 12:13:00 Europe/Sarajevo
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

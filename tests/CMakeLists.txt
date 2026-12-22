@@ -56,6 +56,10 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/precision_test.py)
     add_test(NAME compare_reports
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/compare_reports_test.py)
+    if(UNIX AND Python3_VERSION VERSION_GREATER_EQUAL 3.9)
+        add_test(NAME pmu_weekly
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pmu_weekly_test.py)
+    endif()
     if(UNIX)
         add_test(NAME verify_script
             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/verify_script_test.py)
