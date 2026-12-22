@@ -8,6 +8,7 @@ add_executable(cyclemeter_tests
     region_samples_test.cpp
     report_test.cpp
     sampling_test.cpp
+    short_benchmark_test.cpp
     support.cpp
     threads_test.cpp)
 target_link_libraries(cyclemeter_tests PRIVATE cyclemeter::cyclemeter GTest::gtest GTest::gtest_main)

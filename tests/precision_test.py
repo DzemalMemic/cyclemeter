@@ -3,6 +3,7 @@
 import contextlib
 import io
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import sys
@@ -13,8 +14,65 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "benchmarks"))
 sys.path.insert(0, str(ROOT / "tools"))
+import check_rdpmc_sensitivity as sensitivity
 import perf_reference as reference
 import run_pairs
+
+
+class RdpmcSensitivityTest(unittest.TestCase):
+    def test_only_clean_aa_and_detected_positive_control_pass(self):
+        self.assertEqual(sensitivity.check_status(0, 1), 0)
+        for aa_status, positive_status in ((1, 0), (1, 1), (1, 3), (0, 0), (3, 0)):
+            with self.subTest(aa=aa_status, positive=positive_status):
+                self.assertEqual(sensitivity.check_status(aa_status, positive_status), 1)
+
+    def test_an_inconclusive_control_keeps_its_own_status(self):
+        for aa_status, positive_status in ((0, 3), (3, 1), (3, 3)):
+            with self.subTest(aa=aa_status, positive=positive_status):
+                self.assertEqual(sensitivity.check_status(aa_status, positive_status), 3)
+
+    def test_only_accepts_positive_cycles_from_fixed_rdpmc_batch(self):
+        report = dict(backend="user_space", samples=180, step=512, pilot_limited=False,
+                      cycles_per_operation=4.75)
+        self.assertEqual(sensitivity.cycle_estimate(report), 4.75)
+        for overrides in (dict(backend="system_call"), dict(samples=64), dict(step=1024),
+                          dict(pilot_limited=True)):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                sensitivity.cycle_estimate(dict(report, **overrides))
+        for cycles in (math.nan, math.inf, 0.0, -1.5, True, "4.75", None):
+            with self.subTest(cycles=cycles), self.assertRaises(ValueError):
+                sensitivity.cycle_estimate(dict(report, cycles_per_operation=cycles))
+
+    def test_cli_preserves_inconclusive_result_for_a_threshold_crossing(self):
+        report = dict(backend="user_space", samples=180, step=512, pilot_limited=False)
+        positive_estimates = iter([100.02] * 12 + [100.08] * 12)
+
+        def measure(command, *, env, **kwargs):
+            self.assertEqual(command[:3], ["taskset", "-c", "2"])
+            self.assertEqual(command[-3:], ["180", "short", "2048"])
+            self.assertEqual(env["CYCLEMETER_COUNTER_ACCESS"], "user_space")
+            rounds = command[-4]
+            self.assertIn(rounds, ("1000", "1001"))
+            cycles = next(positive_estimates) if rounds == "1001" else 100
+            return SimpleNamespace(stdout=json.dumps(dict(report, cycles_per_operation=cycles)))
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "results"
+            argv = ["check_rdpmc_sensitivity.py", __file__, "--cpu", "2", "--output", str(output)]
+            with patch.object(sys, "argv", argv), patch.object(sensitivity, "resolve_cpu", return_value=2), \
+                    patch.object(sensitivity, "host_info", return_value={}), \
+                    patch.object(sensitivity.time, "sleep"), \
+                    patch.object(sensitivity.subprocess, "run", side_effect=measure) as run, \
+                    contextlib.redirect_stdout(io.StringIO()) as stdout:
+                self.assertEqual(sensitivity.main(), 3)
+            self.assertEqual(run.call_count, 96)
+            self.assertEqual(len(list(output.glob("aa-*.json"))), 24)
+            self.assertEqual(len(list(output.glob("positive-*.json"))), 24)
+            self.assertIn("Sensitivity check INCONCLUSIVE", stdout.getvalue())
+            summary = json.loads((output / "summary.json").read_text())
+            self.assertEqual(summary["results"]["aa"]["verdict"], "OK")
+            self.assertEqual(summary["results"]["positive"]["verdict"], "INCONCLUSIVE")
+            self.assertEqual(summary["status"], 3)
 
 
 class NoiseTest(unittest.TestCase):

@@ -392,6 +392,14 @@ def median_interval(values: List[float]):
     return ordered[rank - 1], statistics.median(ordered), ordered[-rank]
 
 
+def classify_interval(lower: float, upper: float, limit: float):
+    if lower > limit:
+        return "REGRESSION", 1
+    if upper > limit:
+        return "INCONCLUSIVE", 3
+    return "OK", 0
+
+
 def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
     env = report.get("environment", {})
     fields = ("counter_access", "measure_one_in", "interrupted_samples_discarded", "timestamp_source",
@@ -460,14 +468,9 @@ def compare_pairs(options: argparse.Namespace) -> int:
     for (name, event), values in series.items():
         low, median, high = median_interval(values)
         limit = options.max_instructions_increase if event == "instructions" else options.max_cycles_increase
-        if low > limit:
-            result, status = "REGRESSION", 1
-        elif high > limit:
-            result = "INCONCLUSIVE"
-            if status == 0:
-                status = 3
-        else:
-            result = "OK"
+        result, outcome = classify_interval(low, high, limit)
+        if outcome == 1 or status == 0:
+            status = outcome
         print(f"{name} {event}: {median:+.3f}% [{low:+.3f}%, {high:+.3f}%] limit +{limit:g}% {result}")
     return 0 if options.report_only else status
 

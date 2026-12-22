@@ -658,6 +658,99 @@ the target processor. The AMD and Intel defaults can be overridden with
 `--likwid-events 'EVENT:COUNTER,EVENT:COUNTER'` in instructions, cycles order. All three tools
 can share the same kernel and hardware counters. Agreement cannot establish their absolute accuracy.
 
+### Estimating cycles for very short operations
+
+Use `<cyclemeter/benchmark.h>` for a synchronous benchmark with its own user-mode cycle counter.
+This does not reset application regions or change their event selection. Use only repeatable
+work with observable effects. The pilot, warm-up and retries also execute the callback.
+Keep it on the calling thread and do not fork inside it.
+
+```cpp
+cyclemeter::BenchmarkOptions options;
+options.target_relative_error = 0.001;  // 0.1%
+options.confidence_level = 0.95;
+options.retain_samples = true;
+auto result = cyclemeter::benchmark("lookup", [&] { do_work(); }, options);
+result.print();
+```
+
+`benchmark_batches(name, batch, options)` lets the caller supply the loop. Each call to
+`batch(n)` must do exactly n operations. The result estimates steady-state cycles per operation,
+including loop costs. Repetition changes cache state, prediction and overlap between operations.
+Use ordinary regions for individual latency, instructions or kernel measurements.
+
+The defaults are 15 runs (9–101), 11 samples per size (3–1,000), seed 42, maximum batch
+65,536 (4–65,536), and the target and confidence shown above. The target must be in (0, 1)
+and confidence in [0.90, 0.99]. Invalid options throw `std::invalid_argument`.
+When no counter opens, `quality` is `unavailable`, `runs` is empty and no work executes.
+The reader uses the usual RDPMC or system-call selection. It retries invalid counter reads,
+schedule changes, coverage gaps and observed CPU changes up to eight attempts per window.
+Eight failed attempts throw `std::runtime_error`. Callback exceptions propagate.
+
+With `fixed_batch_step = 0`, the pilot doubles the step from one up to `max_batch_size / 4`
+rounded down. At each step it warms up the largest batch before recording an empty-window
+median and nine samples at each of the four sizes. Three sweeps alternate between ascending and
+descending size. Each visit has one unmeasured conditioning batch and three measured batches.
+
+The signal is the smallest increase between adjacent size medians or between the empty
+median and the smallest size median. The pilot stops when `signal * target_relative_error`
+covers one cycle, the empty cost and the spread from the second to the eighth sorted count
+at every size. The fit residual across the four medians must also stay within the target.
+Once a candidate's signal covers the read cost, the pilot can stop early when elapsed pilot time
+plus twice the last candidate's duration reaches 500 ms. This estimates the cost of trying the
+next, larger step. If no tested step passes, `pilot_limited` is true and the pilot uses the qualifying
+step with the smallest worst relative spread or fit residual, keeping the smaller step on ties.
+If no step's signal covers the read cost, it searches through the batch size limit and uses it.
+A positive fixed step skips the pilot.
+
+Warm-up repeats the largest batch until five milliseconds have elapsed or 256 calls have completed.
+The time check is between calls. After step selection, it also measures five largest batches per
+window. Cycle and elapsed-time medians must each agree within 3% of their respective minima
+for three consecutive windows, with at most 20 windows. `warmup_windows` counts this second phase.
+
+Each run visits four sizes (one to four times the step). At each visit the callback executes
+one unmeasured batch followed by up to 16 measured batches of the same size. Longer visits
+reduce size changes but may also cluster observations during a disturbance. The order is
+shuffled every four visits to each size and rotated after each pass through the sizes. The
+last group can be partial. Conditioning calls stay outside the recorded sample count and
+the raw P99. Every valid count at the largest size contributes to its P99, including slow observations.
+
+The median of the six pairwise slopes between the four batch medians estimates cycles per
+operation. A constant measurement cost cancels. The two 31-sample empty medians measure calibration drift
+without a second subtraction. `runs` holds the medians, slopes and fit residuals. Enable
+`retain_samples` to keep all accepted counts grouped by size. `samples` and `discarded`
+cover the final measurement phase only.
+
+| Result | Interpretation |
+|---|---|
+| `cycles_per_operation`, `mad` | Median and median absolute deviation of run slopes, in cycles per operation |
+| `interval` | Two-sided binomial rank interval for the median assuming independent runs from a common distribution |
+| `relative_uncertainty` | Larger distance from the median to either bound, divided by a positive median |
+| `relative_residual` | Median across runs of the largest absolute deviation from the fitted line with median intercept, divided by the estimated cost of one step (at least one cycle) |
+| `calibration_drift` | Absolute change in empty-window median, in cycles |
+| `pilot_limited` | True when the automatic pilot reached its size or time budget without meeting its target |
+| `largest_batch_median`, `largest_batch_p99` | Median and nearest-rank P99 of all accepted raw counts at four times the step, in cycles, even when `retain_samples` is false |
+
+With fewer than 100 largest-batch samples, nearest-rank P99 equals the sample maximum.
+
+Quality checks apply in order. A nonpositive median or lower bound gives `below_resolution`.
+Failed warm-up or more than 1% rejected attempts gives `noisy`. Drift exceeding the target
+fraction of one step gives `calibration_drift`. Excess relative residual gives `nonlinear`.
+A limited pilot, an interval exceeding the target or a budget below one cycle per step gives `uncertain`.
+Otherwise the result is `stable`. Correlated runs and systematic effects can invalidate the
+uncertainty estimate. A narrow interval alone cannot establish accuracy.
+
+```sh
+"$bench" 10 1980 short auto
+"$bench" 10 1980 short 2048
+```
+
+The standalone `short` mode uses the pilot when the size is omitted or `auto`. An explicit
+maximum size B must be divisible by four and fixes the step at B/4. The sample budget
+(180–60,000) rounds down to complete groups of 60. JSON includes the actual count, per-run
+slopes, raw counts by ascending size, pilot status and largest-batch statistics. Missing
+counters or a failed read sequence return status 2.
+
 ## Using Cyclemeter in your project
 
 Follow [Building and testing](#building-and-testing) to link the library. Place
@@ -833,6 +926,20 @@ and finish, `reset()`, `fork()`, threads without counters, the choice of events,
 both report writers and the comparison tool. Tests that need hardware counters skip themselves where there are none.
 Set `CYCLEMETER_REQUIRE_SPLIT_COUNTERS=1` on a kernel-capable Linux test runner to make the split-counter test
 fail if the independent user and kernel counters cannot be read.
+
+GitHub Actions builds and tests the Linux backend on Ubuntu and the portable backend on macOS with
+`-Werror`. The manually dispatched Linux hardware job uses a dedicated `cyclemeter-pmu` runner on the
+default branch. On a Linux x86-64 machine with PMU access, run `bash scripts/verify-pmu.sh build` after
+building with tests and benchmarks enabled. It checks the backend reported by ordinary regions and
+automatic batches before running the tests with each backend.
+
+The hardware job also runs the RDPMC sensitivity check with a fixed batch of 2,048 operations and
+24 pairs each for A/A and a positive control (1,001 workload rounds versus 1,000). The upper bound
+of the A/A interval must be at most +0.05% in cycles. The lower bound of the positive-control interval
+must exceed +0.05%. When the lower bound is at or below the threshold and the upper bound exceeds it,
+the result is `INCONCLUSIVE` (exit 3 unless either control definitively fails). To run the same check
+locally, use
+`python3 tools/check_rdpmc_sensitivity.py build/benchmarks/cyclemeter_accuracy --output rdpmc-results`.
 
 `scripts/verify.sh` prints one line per step and exits nonzero if any step fails:
 

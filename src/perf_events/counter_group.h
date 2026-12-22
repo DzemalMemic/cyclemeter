@@ -71,6 +71,17 @@ public:
         return valid ? CounterRead::valid : CounterRead::failed;
     }
 
+    // Only for a group opened with cycles as its sole event in slot zero.
+    bool read_cycles(std::uint64_t& cycles, std::uint64_t& gap) noexcept
+    {
+        CounterValues values;
+        const bool ok = access() == CounterAccess::user_space ? read_in_user_space(values, gap, 1)
+                                                              : read_with_system_call(values, gap);
+        if (ok)
+            cycles = values[0];
+        return ok;
+    }
+
     /// For the child of a fork(): the inherited descriptors still count the parent's threads, and the state
     /// pages are not mapped in the child. Lets go of both without touching the pages.
     void abandon_after_fork() noexcept;
@@ -89,7 +100,8 @@ private:
         Page* page = nullptr;
     };
 
-    bool read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept;
+    bool read_in_user_space(CounterValues& values, std::uint64_t& time_gap,
+                            std::size_t slots = kMaxHardwareEvents) const noexcept;
     bool read_with_system_call(CounterValues& values, std::uint64_t& time_gap) noexcept;
 
     void open(const CountingChoice& choice) noexcept;
@@ -112,9 +124,10 @@ private:
 
 #if CYCLEMETER_X86_64
 
-inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept
+inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_t& time_gap,
+                                             std::size_t slots) const noexcept
 {
-    for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
+    for (std::size_t slot = 0; slot < slots; ++slot)
     {
         Page* page = m_counters[slot].page;
         if (page == nullptr)
@@ -153,7 +166,10 @@ inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_
 
 #else
 
-inline bool CounterGroup::read_in_user_space(CounterValues&, std::uint64_t&) const noexcept { return false; }
+inline bool CounterGroup::read_in_user_space(CounterValues&, std::uint64_t&, std::size_t) const noexcept
+{
+    return false;
+}
 
 #endif
 }  // namespace cyclemeter::detail

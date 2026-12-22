@@ -22,7 +22,8 @@ namespace
 {
 volatile std::uint64_t result;
 
-__attribute__((noinline)) void workload(unsigned rounds)
+// Keep the inner loop at a stable page offset when the surrounding driver changes.
+__attribute__((noinline, aligned(4096))) void workload(unsigned rounds)
 {
     std::uint64_t state = 88172645463325252ULL;
     for (unsigned round = 0; round < rounds; ++round)
@@ -39,6 +40,65 @@ __attribute__((noinline)) void run_batch(unsigned rounds, unsigned size)
 {
     for (unsigned i = 0; i < size; ++i)
         workload(rounds);
+}
+
+int short_benchmark(unsigned rounds, unsigned samples, unsigned batch, bool automatic)
+{
+    cyclemeter::BenchmarkOptions options;
+    const unsigned per_run = 4 * options.runs;
+    if (samples < 3 * per_run || samples > 1000 * per_run || (!automatic && batch % 4 != 0))
+    {
+        std::cerr << "short requires 180..60000 samples and auto or a batch divisible by four\n";
+        return 2;
+    }
+    options.samples_per_size = samples / per_run;
+    options.fixed_batch_step = automatic ? 0 : batch / 4;
+    options.retain_samples = true;
+    const auto estimate =
+        cyclemeter::benchmark_batches("work", [&](unsigned size) { run_batch(rounds, size); }, options);
+    if (estimate.runs.empty())
+    {
+        std::cerr << "short requires a user-mode hardware cycle counter\n";
+        return 2;
+    }
+    std::cout << std::setprecision(17) << "{\"backend\":\""
+              << (estimate.access == cyclemeter::CounterAccess::user_space ? "user_space" : "system_call")
+              << "\",\"quality\":\"" << estimate.quality << "\",\"samples\":" << estimate.samples
+              << ",\"discarded\":" << estimate.discarded << ",\"step\":" << estimate.batch_step
+              << ",\"cycles_per_operation\":" << estimate.cycles_per_operation << ",\"median_ci95\":["
+              << estimate.interval.first << ',' << estimate.interval.second << ']'
+              << ",\"mad\":" << estimate.mad << ",\"relative_residual\":" << estimate.relative_residual
+              << ",\"relative_uncertainty\":" << estimate.relative_uncertainty
+              << ",\"warmup_windows\":" << estimate.warmup_windows << ",\"warmup_stable\":" << std::boolalpha
+              << estimate.warmup_stable << ",\"empty_before\":" << estimate.empty_before
+              << ",\"empty_after\":" << estimate.empty_after
+              << ",\"pilot_limited\":" << estimate.pilot_limited
+              << ",\"largest_batch_median\":" << estimate.largest_batch_median
+              << ",\"largest_batch_p99\":" << estimate.largest_batch_p99
+              << ",\"calibration_drift\":" << estimate.calibration_drift << ",\"runs\":[";
+    const char* separator = "";
+    for (const auto& run : estimate.runs)
+    {
+        std::cout << separator << "{\"cycles_per_operation\":" << run.cycles_per_operation
+                  << ",\"relative_residual\":" << run.relative_residual << ",\"raw_cycles\":[";
+        const char* group_separator = "";
+        for (const auto& group : run.raw_cycles)
+        {
+            std::cout << group_separator << '[';
+            const char* comma = "";
+            for (double value : group)
+            {
+                std::cout << comma << value;
+                comma = ",";
+            }
+            std::cout << ']';
+            group_separator = ",";
+        }
+        std::cout << "]}";
+        separator = ",";
+    }
+    std::cout << "]}\n";
+    return 0;
 }
 
 bool positive(std::string_view text, unsigned& value)
@@ -90,7 +150,7 @@ int main(int argc, char** argv)
         samples > 1'000'000)
     {
         std::cerr << "usage: cyclemeter_accuracy [rounds [samples (1..1000000) "
-                     "[measure|split|frequency|plain|likwid|calibrate [batch|auto]]]]\n";
+                     "[measure|short|split|frequency|plain|likwid|calibrate [batch|auto]]]]\n";
         return 2;
     }
     if (mode == "capabilities")
@@ -109,6 +169,18 @@ int main(int argc, char** argv)
     // In process-wide mode perf also counts this fixed warm-up.
     for (int warmup = 0; warmup < 100; ++warmup)
         workload(1000);
+    if (mode == "short")
+    {
+        try
+        {
+            return short_benchmark(rounds, samples, batch, automatic || argc <= 4);
+        }
+        catch (const std::exception& error)
+        {
+            std::cerr << error.what() << '\n';
+            return 2;
+        }
+    }
     if (automatic || mode == "calibrate")
         batch = cyclemeter::choose_batch_size([&] { workload(rounds); });
     if (mode == "calibrate")

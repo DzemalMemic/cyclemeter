@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cyclemeter/cyclemeter.h>
+#include <cyclemeter/report.h>
+#include <functional>
+#include <utility>
 
 #include <algorithm>
 #include <array>
@@ -118,5 +121,83 @@ void measure_batch(Region& region, unsigned size, Operation&& operation)
         throw;
     }
     detail::end_batch(region, begin, size);
+}
+
+struct BenchmarkOptions
+{
+    double target_relative_error = 0.001;
+    double confidence_level = 0.95;
+    unsigned max_batch_size = 65536;
+    unsigned runs = 15;
+    unsigned samples_per_size = 11;
+    unsigned seed = 42;
+    unsigned fixed_batch_step = 0;  ///< Zero selects the step with a pilot.
+    bool retain_samples = false;
+};
+
+struct BenchmarkRun
+{
+    std::array<double, 4> batch_medians{};
+    std::array<std::vector<double>, 4> raw_cycles;  ///< By ascending batch size, before compensation.
+    double cycles_per_operation = 0;
+    double relative_residual = 0;
+};
+
+struct BenchmarkResult
+{
+    std::string name;
+    CounterAccess access = CounterAccess::unavailable;
+    unsigned batch_step = 0;
+    unsigned discarded = 0;
+    unsigned samples = 0;
+    unsigned warmup_windows = 0;
+    bool warmup_stable = false;
+    double empty_before = 0;
+    double empty_after = 0;
+    double calibration_drift = 0;
+    double cycles_per_operation = 0;
+    double mad = 0;
+    double confidence_level = 0;
+    std::pair<double, double> interval{};
+    double relative_uncertainty = 0;
+    double relative_residual = 0;
+    std::string_view quality = "unavailable";
+    std::vector<BenchmarkRun> runs;
+    bool pilot_limited = false;  ///< No tested step met the pilot target within its size or time budget.
+    double largest_batch_median = 0;
+    double largest_batch_p99 = 0;  ///< Nearest rank in raw cycles. The maximum for fewer than 100 counts.
+
+    void print() const;
+    void print(std::ostream& out) const;
+};
+
+namespace detail
+{
+using PilotSamples = std::array<std::array<double, 9>, 4>;
+/// Maximum relative spread or fit residual, or infinity when the signal cannot cover the read cost.
+double pilot_score(PilotSamples counts, double empty, double target);
+bool pilot_budget_exhausted(std::chrono::steady_clock::duration elapsed,
+                            std::chrono::steady_clock::duration last_candidate, bool has_fallback) noexcept;
+double batch_slope(const std::array<double, 4>& medians, unsigned step);
+std::pair<double, double> median_interval(std::vector<double> values, double confidence);
+}  // namespace detail
+
+/// Calls batch(size) synchronously on this thread. The callback must perform exactly size operations.
+/// Only use repeatable work. Do not fork, switch threads or change the counter configuration inside it.
+BenchmarkResult benchmark_batches(std::string_view name, const std::function<void(unsigned)>& batch,
+                                  const BenchmarkOptions& options = {});
+
+/// Estimate steady-state cycles per operation. The caller must keep the result of the work observable.
+template <typename Operation>
+BenchmarkResult benchmark(std::string_view name, Operation&& operation, const BenchmarkOptions& options = {})
+{
+    return benchmark_batches(
+        name,
+        [&](unsigned size)
+        {
+            for (unsigned i = 0; i < size; ++i)
+                operation();
+        },
+        options);
 }
 }  // namespace cyclemeter

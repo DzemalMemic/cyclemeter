@@ -22,6 +22,8 @@ public:
 
     CounterRead read(CounterValues&, std::uint64_t&) noexcept { return CounterRead::unavailable; }
 
+    bool read_cycles(std::uint64_t&, std::uint64_t&) noexcept { return false; }
+
     void abandon_after_fork() noexcept {}
     void reopen(const CountingChoice&) noexcept {}
 };

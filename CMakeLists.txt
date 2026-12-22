@@ -33,6 +33,7 @@ else()
 endif()
 
 add_library(cyclemeter
+    src/benchmark.cpp
     src/cyclemeter.cpp
     src/event_list.cpp
     src/event_name.cpp
