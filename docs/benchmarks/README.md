@@ -3,6 +3,9 @@
 See the [same-process AMD and Intel comparison](same-process/README.md) for the two-host
 benchmark, the AMD arithmetic repeat and the counter diagnostic.
 
+The [six-tool comparison](six-tools/README.md) adds separate precision and detection
+figures for both hosts.
+
 These figures describe the stated host, build and workloads. Use a new run to evaluate
 other hardware or revisions.
 

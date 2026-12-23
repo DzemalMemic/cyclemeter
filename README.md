@@ -171,6 +171,28 @@ between paths were `INCONCLUSIVE` in this diagnostic. The +0.01% control adds on
 step per 10,000. Cycle effects depend on the workload and host.
 See the [methods, session data and plots](docs/benchmarks/same-process/README.md).
 
+### Six-tool comparison on AMD and Intel
+
+Cyclemeter, Google Benchmark, perf stat, LIKWID, PAPI and ankerl::nanobench measured arithmetic,
+branching and memory with A and B in the same process. Each host ran six sessions with
+**18 seconds per tool, workload and control**.
+
+![Median corrected cycle-change interval widths on AMD and Intel for each tool and workload, with the number of sessions contributing an interval](docs/benchmarks/six-tools/precision.png)
+
+Among the four tools with interval coverage across all host and workload combinations,
+Cyclemeter had the narrowest normalized intervals, followed by ankerl::nanobench,
+Google Benchmark and PAPI. This ranking uses **31 matched session and workload combinations**.
+LIKWID and perf stat each returned intervals in 7 of 36 positive-control sessions.
+
+![Counts of detected and INCONCLUSIVE positive controls for each tool and workload, with separate segments for INCONCLUSIVE with and without an interval](docs/benchmarks/six-tools/detection.png)
+
+Cyclemeter detected a positive change in **6/36** controls, ankerl::nanobench in **5/36**,
+Google Benchmark in **2/36**, and PAPI in **1/36**. perf stat and LIKWID stayed
+`INCONCLUSIVE` in all 36. Five Cyclemeter detections came from AMD branching, where the
+median effect was **+0.16490% cycles** for **+0.01% nominal work**. Every Intel positive
+control stayed `INCONCLUSIVE`. All **153 available A/A intervals** included zero.
+See the [complete results and session data](docs/benchmarks/six-tools/README.md).
+
 
 See the [benchmark data, methods and commands](docs/benchmarks/README.md) to audit the figures,
 regenerate them or repeat the measurements.
