@@ -139,6 +139,12 @@ With a fixed batch of 2,048 and 24 pairs per control, A/A measured **+0.0023%** 
 Increasing the workload from 1,000 to 1,001 rounds measured **+0.0811%**. The positive-control
 95% interval was **+0.0688% to +0.1034%**, above the **+0.05%** threshold.
 
+A follow-up matrix with 24 pairs per control found **+0.0784%** in cycles for
+**+0.1%** nominal work, with a 95% interval of **+0.0591% to +0.1019%**.
+The **+0.05%** workload was INCONCLUSIVE at the **+0.05%** cycle threshold.
+The same session found no clear wall-time gain from an experimental grouped RDPMC read.
+See the [sensitivity matrix and overhead measurements](docs/benchmarks/README.md#fixed-batch-sensitivity-and-a-grouped-rdpmc-experiment).
+
 See the [benchmark data, methods and commands](docs/benchmarks/README.md) to audit the figures,
 regenerate them or repeat the measurements.
 
@@ -172,6 +178,45 @@ To try it on your own code without touching a build system, compile one file aga
 ```sh
 g++ -std=c++17 -O2 my_test.cpp -I include -L build -lcyclemeter -pthread -o my_test && ./my_test
 ```
+
+### Measure a baseline and candidate from one command
+
+Install Cyclemeter with `cmake --install build --prefix "$PWD/install"`. Use the
+installed CLI with Python 3. On Linux the comparison pins both processes to one CPU.
+Each command must write one Cyclemeter JSON report to stdout.
+
+```sh
+./install/bin/cyclemeter doctor
+./install/bin/cyclemeter compare './baseline --json' './candidate --json' \
+    --region work --max-cycles-increase 0.1% --precision 0.05% --output comparison
+./install/bin/cyclemeter report earlier/summary.json comparison/summary.json --output history.html
+```
+
+The doctor runs a small counter probe and reports the actual backend and the number of
+valid cycle and instruction samples. On Linux it also reports the selected CPU and
+visible sibling utilization. For reproducible runs, use the same explicit `--cpu`.
+A portable build can run the doctor and display saved comparisons. Its latency-only
+reports cannot support hardware-counter comparisons.
+
+The comparison first runs the baseline against itself (A/A). Both bounds for each metric
+must lie inside the corresponding symmetric tolerance around zero before the A/B phase
+starts. Each phase uses fresh processes in alternating order and can evaluate after 12,
+24, 48 or 96 pairs, up to `--max-pairs` (default 48 per phase). Build both commands with
+comparable settings. For short repeatable work, use the same fixed batch in each command.
+
+`--max-cycles-increase` sets the regression threshold, in percent. `--precision`
+optionally limits both distances from the cycle-change median to the interval bounds,
+in percentage points. Set `Options::exact_samples_per_region` high enough to retain all
+cycle samples when using this option. The intervals use the exact sign test with a Bonferroni correction
+for all planned checks and metrics in each phase. Their coverage assumes independent
+paired changes from a common distribution. CPU affinity alone cannot ensure these conditions.
+
+The CLI keeps all raw reports in `aa/` and `ab/`, along with `summary.json` and a
+standalone `report.html`. The `report` command combines saved summaries into expandable
+historical comparisons. Only compare historical runs with matching workloads and hardware.
+Exit codes are 0 for OK, 1 for a confirmed A/B regression, 2 for incomplete or
+incompatible measurements and 3 for INCONCLUSIVE, including an unresolved A/A check.
+The existing `cyclemeter-run` and `cyclemeter-compare` remain available for fixed runs.
 
 ## Measuring a block
 

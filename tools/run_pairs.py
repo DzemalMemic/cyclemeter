@@ -156,6 +156,32 @@ def noise_summary(start, end):
     return result
 
 
+def collect_pair(options, commands, pair, *, object_pairs_hook=None):
+    paths = {}
+    order = ("before", "after") if pair % 2 else ("after", "before")
+    for position, side in enumerate(order, 1):
+        command = commands[side]
+        binary = shutil.which(command[0])
+        if binary is None:
+            raise ValueError(f"executable not found: {command[0]}")
+        fingerprint = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
+        host = host_info(options.cpu)
+        started = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        initial = cpu_snapshot(options.cpu)
+        start = time.monotonic_ns()
+        result = subprocess.run(["taskset", "-c", str(options.cpu), *command], check=True,
+                                stdout=subprocess.PIPE, timeout=options.timeout)
+        duration = time.monotonic_ns() - start
+        noise = noise_summary(initial, cpu_snapshot(options.cpu))
+        report = json.loads(result.stdout, object_pairs_hook=object_pairs_hook)
+        report["environment"]["host"] = host
+        report["run"] = {"noise": noise, "pair": pair, "side": side, "position": position, "started": started,
+                         "elapsed_ns": duration, "executable_sha256": fingerprint}
+        paths[side] = options.output / f"{pair:03d}-{side}.json"
+        paths[side].write_text(json.dumps(report, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+    return paths
+
+
 def run(options):
     options.cpu = resolve_cpu(options.cpu)
     if options.pairs < 6:
@@ -166,28 +192,7 @@ def run(options):
     options.output.mkdir(parents=True, exist_ok=False)
     arguments = []
     for pair in range(1, options.pairs + 1):
-        paths = {}
-        order = ("before", "after") if pair % 2 else ("after", "before")
-        for position, side in enumerate(order, 1):
-            command = commands[side]
-            binary = shutil.which(command[0])
-            if binary is None:
-                raise ValueError(f"executable not found: {command[0]}")
-            fingerprint = hashlib.sha256(Path(binary).read_bytes()).hexdigest()
-            host = host_info(options.cpu)
-            started = datetime.datetime.now(datetime.timezone.utc).isoformat()
-            initial = cpu_snapshot(options.cpu)
-            start = time.monotonic_ns()
-            result = subprocess.run(["taskset", "-c", str(options.cpu), *command], check=True,
-                                    stdout=subprocess.PIPE, timeout=options.timeout)
-            duration = time.monotonic_ns() - start
-            noise = noise_summary(initial, cpu_snapshot(options.cpu))
-            report = json.loads(result.stdout)
-            report["environment"]["host"] = host
-            report["run"] = {"noise": noise, "pair": pair, "side": side, "position": position, "started": started,
-                             "elapsed_ns": duration, "executable_sha256": fingerprint}
-            paths[side] = options.output / f"{pair:03d}-{side}.json"
-            paths[side].write_text(json.dumps(report, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+        paths = collect_pair(options, commands, pair)
         if pair > 1:
             arguments.append("--pair")
         arguments.extend([str(paths["before"]), str(paths["after"])])

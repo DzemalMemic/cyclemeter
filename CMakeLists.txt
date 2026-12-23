@@ -81,6 +81,12 @@ endif()
 
 if(CYCLEMETER_INSTALL)
     include(CMakePackageConfigHelpers)
+    add_executable(cyclemeter-probe tools/counter_probe.cpp)
+    target_link_libraries(cyclemeter-probe PRIVATE cyclemeter::cyclemeter)
+    cyclemeter_enable_warnings(cyclemeter-probe)
+    install(TARGETS cyclemeter-probe RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(PROGRAMS tools/cyclemeter_cli.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME cyclemeter)
+    install(FILES tools/run_pairs.py tools/compare_reports.py DESTINATION ${CMAKE_INSTALL_BINDIR}/cyclemeter_tools)
 
     install(TARGETS cyclemeter EXPORT cyclemeterTargets
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

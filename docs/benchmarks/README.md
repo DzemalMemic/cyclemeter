@@ -112,3 +112,58 @@ Source archive SHA-256 `9ff746a17cf1cc47449034ebc08474cd6e4dddcafa5f22b003a3943a
 
 Install Matplotlib in a Python virtual environment and run `python3 benchmarks/plot_results.py`
 from the repository. Rendering reads the CSV files and needs no hardware counters.
+
+## Fixed-batch sensitivity and a grouped RDPMC experiment
+
+The [HTML report](rdpmc-matrix.html), [paired changes](rdpmc-matrix-pairs.csv)
+and [JSON summary](rdpmc-matrix.json) describe measurements on logical CPU 2 of a
+Ryzen 5 3600XT. Download the HTML file and open it in a browser to expand the series. Both binaries were built in Release with
+GCC 14.2.0 and `-Werror`. The baseline was Cyclemeter `55ca7ea`. The experiment
+iterated over the opened counters instead of the configured slots and kept the per-counter
+fences and kernel sequence checks. The experiment was discarded after measurement.
+
+The overhead test used 24 sets per workload, covering every ordering of the plain, baseline
+and experimental modes four times. Each mode ran in its own process and timed 16,384 blocks.
+The table uses paired differences. Separately estimated median overheads need not subtract
+to the median of the paired differences.
+
+| Rounds | Earlier RDPMC overhead | New baseline overhead | Experiment minus baseline, with 95% interval | Change in measured cycles |
+| ---: | ---: | ---: | ---: | ---: |
+| 10 | 128.45 ns | 183.96 ns | +1.56 ns [−37.52, +4.80] | +2.174% |
+| 100 | 129.06 ns | 134.85 ns | +1.26 ns [−10.60, +51.02] | +0.170% |
+| 1,000 | 128.21 ns | 138.43 ns | +1.27 ns [−35.02, +8.16] | +0.017% |
+
+The earlier overhead used four instrument/control modes, with 24 sets covering all orderings.
+The new run used three modes. All within-session timing intervals cross zero. The experiment
+also changed the shortest block's cycle estimate, so the library keeps the baseline implementation.
+
+For the sensitivity test, the experimental build used the single-counter RDPMC path and
+180 windows per process. Each row uses 24 pairs and a per-control 95% sign interval.
+The historical control and A/A used a fixed maximum batch of 2,048. The five nominal
+changes used a maximum batch of 512, to keep batch work in a similar range at 4,000
+baseline rounds. The nominal percentage describes added loop iterations. The measured
+cycle effect depends on the generated code and the processor.
+
+| Control | Median cycle change | 95% interval | Verdict at +0.05% |
+| --- | ---: | ---: | --- |
+| A/A | −0.0010% | [−0.0219%, +0.0151%] | OK |
+| Historical 1,000 → 1,001 | +0.0790% | [+0.0511%, +0.1106%] | REGRESSION |
+| +0.025% work | +0.0198% | [+0.0043%, +0.0360%] | OK |
+| +0.05% work | +0.0622% | [+0.0379%, +0.0800%] | INCONCLUSIVE |
+| +0.1% work | +0.0784% | [+0.0591%, +0.1019%] | REGRESSION |
+| +0.25% work | +0.2417% | [+0.2219%, +0.2582%] | REGRESSION |
+| +1% work | +1.0019% | [+0.9821%, +1.0066%] | REGRESSION |
+
+The earlier 144-pair series on the same host gave A/A −0.0010%
+[−0.0058%, +0.0059%] and +0.0845% [+0.0782%, +0.0907%] for the historical
+control. The shorter follow-up has wider intervals and is consistent with those estimates.
+The +0.025% workload's interval is above zero and below the +0.05% decision
+threshold. Near the threshold, keep the INCONCLUSIVE outcome when the interval overlaps it.
+
+To repeat the matrix on Linux, build the two `cyclemeter_accuracy` executables with the
+same compiler and flags, and use a CPU with available RDPMC access.
+
+```sh
+python3 benchmarks/sensitivity_matrix.py ./base/benchmarks/cyclemeter_accuracy \
+    ./candidate/benchmarks/cyclemeter_accuracy --cpu 2 --output matrix
+```

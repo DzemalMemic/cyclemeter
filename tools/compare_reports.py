@@ -386,18 +386,22 @@ def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argpar
     return comparisons, problems
 
 
-def median_interval(values: List[float]):
-    """Invert the two-sided sign test. Each tail has binomial probability at most 1/40."""
+def median_interval(values: List[float], comparisons: int = 1):
+    """Invert the two-sided sign test with a Bonferroni correction when requested."""
+    if comparisons < 1:
+        raise ValueError("comparisons must be positive")
     count = len(values)
     if count < 6:
         raise ValueError("at least 6 pairs are required for a 95% median interval")
     ordered = sorted(values)
     tail, coefficient, rank = 0, 1, 0
     outcomes = 2 ** count
-    while 40 * (tail + coefficient) <= outcomes:
+    while 40 * comparisons * (tail + coefficient) <= outcomes:
         tail += coefficient
         rank += 1
         coefficient = coefficient * (count - rank + 1) // rank
+    if rank == 0:
+        raise ValueError("too few pairs for the corrected interval")
     return ordered[rank - 1], statistics.median(ordered), ordered[-rank]
 
 
@@ -428,8 +432,7 @@ def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
     return settings
 
 
-def compare_pairs(options: argparse.Namespace) -> int:
-    pairs = [(options.baseline, options.candidate), *options.pair]
+def paired_changes(pairs, options):
     if len(pairs) < 6:
         raise ValueError("at least 6 pairs are required for a 95% median interval")
     series = {}
@@ -468,6 +471,12 @@ def compare_pairs(options: argparse.Namespace) -> int:
     for (name, event), values in series.items():
         if len(values) != len(pairs):
             problems.append(f"NOT COMPARABLE: {name!r} {event} missing in some pairs")
+    return series, problems
+
+
+def compare_pairs(options: argparse.Namespace) -> int:
+    pairs = [(options.baseline, options.candidate), *options.pair]
+    series, problems = paired_changes(pairs, options)
     if problems:
         print("\n".join(problems))
         return 0 if options.report_only else 2
