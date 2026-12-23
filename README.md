@@ -145,6 +145,33 @@ The **+0.05%** workload was INCONCLUSIVE at the **+0.05%** cycle threshold.
 The same session found no clear wall-time gain from an experimental grouped RDPMC read.
 See the [sensitivity matrix and overhead measurements](docs/benchmarks/README.md#fixed-batch-sensitivity-and-a-grouped-rdpmc-experiment).
 
+### Same-process comparison with Google Benchmark on AMD and Intel
+
+![Median interval widths and detection counts for Cyclemeter and Google Benchmark across arithmetic, branching and memory on AMD and Intel](docs/benchmarks/same-process/cross-host.png)
+
+At **+0.01% nominal work**, Cyclemeter had the narrower cycle-change interval in **28 of 35**
+workload and session combinations with an interval for both tools. That includes all 17
+comparable combinations on Intel.
+One Intel memory session had too few valid Cyclemeter pairs and stayed `INCONCLUSIVE`.
+All 72 A/A intervals in the cross-host series included zero.
+
+![Corrected cycle-change intervals for all six AMD arithmetic sessions in each series. Hollow markers indicate INCONCLUSIVE results](docs/benchmarks/same-process/amd-arithmetic.png)
+
+In AMD arithmetic, Google Benchmark detected a positive cycle change in **4/6** sessions in both
+series. Cyclemeter went from **1/6** to **6/6** with the same executable and time budget.
+The repeat's median full interval width was **0.01112 percentage points** for Cyclemeter
+and **0.01259** for Google Benchmark. All 24 AMD arithmetic A/A intervals across both
+series included zero.
+
+![Counter diagnostic showing about 576 extra retired instructions per window for all three paths and cycle-effect differences whose intervals span zero](docs/benchmarks/same-process/counter-diagnostics.png)
+
+The separate diagnostic measured about **576 extra retired instructions per window** with
+Cyclemeter RDPMC, Cyclemeter `read()`, and Google Benchmark. The cycle-effect differences
+between paths were `INCONCLUSIVE` in this diagnostic. The +0.01% control adds one workload
+step per 10,000. Cycle effects depend on the workload and host.
+See the [methods, session data and plots](docs/benchmarks/same-process/README.md).
+
+
 See the [benchmark data, methods and commands](docs/benchmarks/README.md) to audit the figures,
 regenerate them or repeat the measurements.
 
