@@ -880,7 +880,10 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
 - **Timestamps.** `LFENCE; RDTSC` on both sides, so that the block can neither start before the first reading nor
   still be running at the second. They sit inside the counter readings, so a slow counter read never counts as
   latency. Ticks are converted to nanoseconds by comparing the counter with `CLOCK_MONOTONIC_RAW` over the life
-  of the process.
+  of the process. On Linux x86, an invariant TSC can use a comparison shorter than 20 ms when both endpoint
+  readings are on the same CPU and the clock brackets bound the relative endpoint error to 10 parts per million.
+  Otherwise a report collected early waits for the 20 ms comparison window.
+  See the [calibration and six-session comparison](docs/benchmarks/tsc-calibration/README.md).
 - **Interrupted samples.** A change in the kernel's counter metadata sequence flags a metadata update
   during capture. Interrupts without a metadata update can still affect latency.
   A sample also counts as interrupted when the instrument had to do one-time setup inside the block, such as

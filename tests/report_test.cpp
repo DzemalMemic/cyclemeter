@@ -1,5 +1,6 @@
 #include "support.h"
 #include "statistics.h"
+#include "timestamp_clock.h"
 
 #include <cyclemeter/cyclemeter.h>
 #include <cyclemeter/report.h>
@@ -18,6 +19,37 @@ namespace cyclemeter::test
 {
 namespace
 {
+TEST(TimestampClockTest, ShortWindowIncludesTheErrorBudgetBoundary)
+{
+    using detail::can_use_short_timestamp_window;
+    constexpr detail::TimestampReading start{0, 0, 3, 0};
+    // The two odd brackets each have a worst-case midpoint error of 2 ns.
+    EXPECT_TRUE(can_use_short_timestamp_window(start, {400004, 400004, 3, 0}));
+    EXPECT_FALSE(can_use_short_timestamp_window(start, {400003, 400003, 3, 0}));
+}
+
+TEST(TimestampClockTest, ShortWindowRequiresIncreasingClocksOnTheSameKnownCpu)
+{
+    using detail::can_use_short_timestamp_window;
+    constexpr detail::TimestampReading start{10, 100, 0, 1};
+    constexpr detail::TimestampReading end{200000, 200000, 0, 1};
+    EXPECT_TRUE(can_use_short_timestamp_window(start, end));
+    EXPECT_FALSE(can_use_short_timestamp_window(start, {200000, 200000, 0, 2}));
+    EXPECT_FALSE(can_use_short_timestamp_window(start, {200000, 200000, 0, -1}));
+    EXPECT_FALSE(can_use_short_timestamp_window({0, 0, 0, -1}, {200000, 200000, 0, -1}));
+    EXPECT_FALSE(can_use_short_timestamp_window(end, start));
+    EXPECT_FALSE(can_use_short_timestamp_window(start, {200000, 100, 0, 1}));
+    EXPECT_FALSE(can_use_short_timestamp_window(start, {9, 200000, 0, 1}));
+}
+
+TEST(TimestampClockTest, ShortWindowRejectsBracketsThatWouldOverflowARoundedSum)
+{
+    using detail::can_use_short_timestamp_window;
+    constexpr auto max = std::numeric_limits<std::uint64_t>::max();
+    EXPECT_FALSE(can_use_short_timestamp_window({0, 0, max, 0}, {1000000000, 1000000000, max, 0}));
+    EXPECT_FALSE(can_use_short_timestamp_window({0, 0, 0, 0}, {1000000000, 1000000000, max, 0}));
+}
+
 bool contains(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
