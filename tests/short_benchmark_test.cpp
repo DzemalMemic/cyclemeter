@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <cyclemeter/benchmark.h>
 #include <limits>
+#include <optional>
 #include <sstream>
 
 namespace cyclemeter::test
@@ -294,5 +295,63 @@ TEST(BenchmarkBatches, RetainsEveryAcceptedSizeOrReportsUnavailableWithoutRunnin
     EXPECT_NE(automatic.quality, "stable");
     EXPECT_GE(automatic.largest_batch_p99, automatic.largest_batch_median);
     EXPECT_TRUE(automatic.runs.front().raw_cycles.front().empty());
+}
+
+TEST(PairedCycleChangePercent, BaabTreatsOuterMeasurementsAsB)
+{
+    const std::array<std::optional<double>, 4> cycles{2.0, 1.0, 1.0, 2.0};
+    const CycleQuartet q{CycleQuartetOrder::baab, cycles};
+    const std::array<CycleQuartet, 4> quartets{q, q, q, q};
+
+    const auto result = paired_cycle_change_percent(quartets);
+
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NEAR(*result, 100.0, 1e-9);
+}
+
+TEST(PairedCycleChangePercent, RejectsMeasurementWithOnlyTwoCompleteQuartets)
+{
+    const CycleQuartet valid{CycleQuartetOrder::abba,
+                             std::array<std::optional<double>, 4>{1.0, 2.0, 2.0, 1.0}};
+
+    const CycleQuartet has_nullopt_cycle{CycleQuartetOrder::abba,
+                                         std::array<std::optional<double>, 4>{std::nullopt, 2.0, 2.0, 1.0}};
+
+    const CycleQuartet has_zero_cycle{CycleQuartetOrder::abba,
+                                      std::array<std::optional<double>, 4>{0.0, 2.0, 2.0, 1.0}};
+
+    const std::array<CycleQuartet, 4> quartets{valid, valid, has_nullopt_cycle, has_zero_cycle};
+
+    const auto result = paired_cycle_change_percent(quartets);
+
+    EXPECT_FALSE(result.has_value());
+}
+
+TEST(PairedCycleChangePercent, TakesMedianOnTheLogScaleAcrossBothOrders)
+{
+    const std::array<CycleQuartet, 4> quartets{{
+        {CycleQuartetOrder::abba, {10000.0, 10001.0, 10001.0, 10000.0}},
+        {CycleQuartetOrder::baab, {1e8, 1e9, 1e9, 1e8}},
+        {CycleQuartetOrder::abba, {10000.0, 10000.0, 10000.0, 10000.0}},
+        {CycleQuartetOrder::baab, {1e10, 1e9, 1e9, 1e10}},
+    }};
+
+    const auto result = paired_cycle_change_percent(quartets);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NEAR(*result, 0.00499987500624961, 1e-12);
+}
+
+TEST(PairedCycleChangePercent, EstimatesOneBasisPointFromThreeCompleteQuartets)
+{
+    const std::array<CycleQuartet, 4> quartets{{
+        {CycleQuartetOrder::baab, {10002.0, 10000.0, 10000.0, 10002.0}},
+        {CycleQuartetOrder::abba, {10000.0, 10000.0, 10000.0, 10000.0}},
+        {CycleQuartetOrder::abba, {10000.0, 10001.0, 10001.0, 10000.0}},
+        {CycleQuartetOrder::baab, {10001.0, std::numeric_limits<double>::infinity(), 10000.0, 10001.0}},
+    }};
+
+    const auto result = paired_cycle_change_percent(quartets);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NEAR(*result, 0.01, 1e-12);
 }
 }  // namespace cyclemeter::test

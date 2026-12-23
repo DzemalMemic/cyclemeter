@@ -206,6 +206,39 @@ BenchmarkRun measure_run(CycleReader& reader, const Batch& batch, unsigned step,
 }
 }  // namespace
 
+std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet, 4>& quartets)
+{
+    std::array<double, 4> log_ratios{};
+    log_ratios.fill(std::numeric_limits<double>::infinity());
+    auto end = log_ratios.begin();
+    for (const auto& quartet : quartets)
+    {
+        if (!std::all_of(quartet.cycles.begin(), quartet.cycles.end(),
+                         [](const auto& count) { return count && *count > 0 && std::isfinite(*count); }))
+            continue;
+
+        const auto mean = [](double first, double second)
+        {
+            const auto bounds = std::minmax(first, second);
+            return bounds.first + (bounds.second - bounds.first) / 2.0;
+        };
+        const double outer = mean(*quartet.cycles[0], *quartet.cycles[3]);
+        const double inner = mean(*quartet.cycles[1], *quartet.cycles[2]);
+        const auto [a, b] =
+            quartet.order == CycleQuartetOrder::abba ? std::pair{outer, inner} : std::pair{inner, outer};
+        // Retain tiny differences near one and avoid relying on a representable ratio at the extremes.
+        *end++ = b >= a / 2.0 && a >= b / 2.0 ? std::log1p((b - a) / a) : std::log(b) - std::log(a);
+    }
+    const auto complete = end - log_ratios.begin();
+    if (complete < 3)
+        return std::nullopt;
+
+    std::sort(log_ratios.begin(), log_ratios.end());
+    const double center = complete == 3 ? log_ratios[1] : (log_ratios[1] + log_ratios[2]) / 2.0;
+    const double change = 100.0 * std::expm1(center);
+    return std::isfinite(change) ? std::optional<double>{change} : std::nullopt;
+}
+
 bool detail::pilot_budget_exhausted(std::chrono::steady_clock::duration elapsed,
                                     std::chrono::steady_clock::duration last_candidate,
                                     bool has_fallback) noexcept

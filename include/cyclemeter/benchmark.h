@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <optional>
 #include <stdexcept>
 
 namespace cyclemeter
@@ -122,6 +123,24 @@ void measure_batch(Region& region, unsigned size, Operation&& operation)
     }
     detail::end_batch(region, begin, size);
 }
+
+enum class CycleQuartetOrder
+{
+    abba,
+    baab,
+};
+
+struct CycleQuartet
+{
+    CycleQuartetOrder order = CycleQuartetOrder::abba;
+    std::array<std::optional<double>, 4> cycles;  ///< Cycle counts in execution order.
+};
+
+/// Estimate the B-over-A cycle change in percent from four ABBA/BAAB quartets.
+/// Leave invalid windows unset. A quartet needs four finite positive counts.
+/// Returns no estimate with fewer than three complete quartets or a nonfinite result.
+/// This is one paired observation. Use independent observations for a decision interval.
+std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet, 4>& quartets);
 
 struct BenchmarkOptions
 {

@@ -194,6 +194,29 @@ control stayed `INCONCLUSIVE`. All **153 available A/A intervals** included zero
 See the [complete results and session data](docs/benchmarks/six-tools/README.md).
 
 
+### Intel quartet estimator
+
+Six Intel Core i7-7500U sessions used **18 seconds per configuration, workload and control**.
+Both Cyclemeter estimators used the same RDPMC windows, with A and B measured in one process.
+
+#### Precision
+
+![Paired interval widths for all six Intel sessions, showing pooled ratios and medians of quartet log-ratios](docs/benchmarks/intel-quartets/precision.png)
+
+On CPU 3 the median full interval narrowed from **0.04178 to 0.03516 percentage points**
+for arithmetic with a fresh process and from **0.20302 to 0.06739** with a resident process.
+The resident memory interval narrowed from **0.11089 to 0.09014**.
+
+#### Detection
+
+![Detection counts for the physical control and the exact cycle-change replay, separating INCONCLUSIVE results with and without an interval](docs/benchmarks/intel-quartets/detection.png)
+
+The quartet estimator returned `INCONCLUSIVE` in all **42** physical controls with
+**+0.01% nominal work**. The pooled estimator detected one. The separate A/A replay
+of **+0.01% cycles** gave zero detections for both estimators. All 34 available
+unshifted A/A intervals included zero. See the [protocol and session data](docs/benchmarks/intel-quartets/README.md).
+
+
 See the [benchmark data, methods and commands](docs/benchmarks/README.md) to audit the figures,
 regenerate them or repeat the measurements.
 
@@ -883,6 +906,18 @@ maximum size B must be divisible by four and fixes the step at B/4. The sample b
 (180–60,000) rounds down to complete groups of 60. JSON includes the actual count, per-run
 slopes, raw counts by ascending size, pilot status and largest-batch statistics. Missing
 counters or a failed read sequence return status 2.
+
+### Same-process A/B cycle estimates
+
+Use `cyclemeter::paired_cycle_change_percent` from `<cyclemeter/benchmark.h>` when the benchmark
+measures A and B in one process. Pass four `CycleQuartet` values with their chronological cycle
+counts, labeled `CycleQuartetOrder::abba` or `CycleQuartetOrder::baab`. Use two of each order
+for a balanced attempt and leave invalid windows unset. Each complete quartet contributes
+`log((B1 + B2) / (A1 + A2))`. The function converts the median log-ratio to a percent change.
+
+An attempt with fewer than three complete quartets has no estimate. Collect independent attempts
+and keep the result `INCONCLUSIVE` when coverage or the decision interval is insufficient.
+The function returns a single paired observation.
 
 ## Using Cyclemeter in your project
 

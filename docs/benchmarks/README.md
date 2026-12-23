@@ -1,5 +1,8 @@
 # Benchmark data
 
+The [Intel quartet estimator benchmark](intel-quartets/README.md) compares the two estimators
+using the same windows across six sessions.
+
 See the [same-process AMD and Intel comparison](same-process/README.md) for the two-host
 benchmark, the AMD arithmetic repeat and the counter diagnostic.
 
