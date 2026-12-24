@@ -5,17 +5,18 @@ Use paired measurements to check whether a change made a block more expensive.
 
 ## Try the CSV parser demo
 
-From a [v0.1.0 checkout](https://github.com/DzemalMemic/cyclemeter/releases/tag/v0.1.0),
-run one command on Linux with access to hardware performance counters, Bash,
+From this checkout, run one command on Linux with access to hardware performance counters, Bash,
 Python 3, CMake 3.16+, a C++17 compiler and a build tool:
 
 ```sh
 bash examples/parser_demo/run.sh
 ```
 
-Both parsers produce the same checksum. The candidate makes an extra pass over
-the digits before converting them. The demo checks repeatability with A/A
-before comparing the baseline and candidate in A/B. Open the printed
+Both parsers produce the same checksum. The baseline scans the digits before
+conversion. The candidate validates and converts each unsigned decimal field in
+one pass with `std::from_chars`, requiring a successful conversion of the whole
+field. The demo checks repeatability with A/A before comparing the baseline and
+candidate in A/B. Open the printed
 `comparison/report.html` path for the confidence intervals and verdict.
 The live demo preserves the comparison exit codes: 0 for `OK`, 1 for
 `REGRESSION`, 2 for `NOT COMPARABLE` or an execution error, and 3 for
@@ -28,9 +29,31 @@ or render it locally with Bash and Python 3:
 bash examples/parser_demo/run.sh --recorded
 ```
 
-The preview renders an actual RDPMC run on a Ryzen 5 3600XT using 12 pairs
-per phase. In that run the candidate used **29.61% more cycles**, with a
-corrected interval of **+27.50% to +40.16%**. The preview reads saved summaries.
+The preview renders the v0.1.0 RDPMC run on a Ryzen 5 3600XT using 12 pairs
+per phase. The v0.1.0 candidate added the duplicate scan and used **29.61% more
+cycles**, with a corrected interval of **+27.50% to +40.16%**. The preview reads saved summaries.
+
+### Measure the parser by stage
+
+On Linux with hardware counters, run:
+
+```sh
+bash examples/parser_demo/run.sh --stages
+```
+
+The staged run measures `find_commas`, `validate_digits`, and
+`convert_numbers` separately over batches of 256 records. Both parsers check for
+empty fields and verify the same checksum. The baseline also scans the ASCII
+digits before conversion. Open the printed `comparison/report.html` for the
+paired results. Run without `--stages` to measure the full per-record parser.
+The separate batch passes change data locality, so their timings describe the
+staged run.
+
+The [stage breakdown](docs/benchmarks/parser-demo/stage-breakdown.html) shows
+where the extra digit pass spent cycles and instructions. The
+[optimization report](docs/benchmarks/parser-demo/validation-optimization.html)
+shows how combining validation and conversion reduced whole-parser cycles by
+**11.55%** in the paired Ryzen 5 3600XT run.
 
 ### Link Cyclemeter from CMake
 

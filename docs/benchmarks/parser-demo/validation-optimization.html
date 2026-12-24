@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cyclemeter · Cycles recovered by validating during conversion</title>
+<style>
+:root {color-scheme:light; font-family:system-ui, sans-serif; color:#152535; background:#f2f6fa}
+body {margin:0}
+main {max-width:1080px; margin:0 auto; padding:3rem 1.4rem}
+h1 {font-size:clamp(2rem,6vw,3.3rem); line-height:1.07; margin:.36em 0}
+h2 {font-size:1.34rem; margin:.05em 0 .7em}
+p {line-height:1.6}
+a {color:#135989}
+.eyebrow, small, figcaption {color:#45596e}
+.eyebrow {font-weight:700}
+.lead {font-size:1.16rem; max-width:68ch}
+.cards {display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); margin:1.4rem 0}
+.card, section, details {border:1px solid #d4e0ea; border-radius:12px; background:#fff; padding:1rem 1.2rem}
+section, details {margin-top:1rem}
+.card strong {display:block; font-size:1.75rem; margin-top:.15rem}
+.scroll {overflow-x:auto}
+table {width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums}
+th,td {padding:.7rem .65rem; border-bottom:1px solid #dbe5ee; text-align:left; vertical-align:top}
+thead th {font-size:.84rem}
+td small {display:block; margin-top:.24em; white-space:nowrap}
+.highlight {background:#e4f4f4}
+figure {margin:1rem 0 1.3rem}
+.bar-row {display:grid; grid-template-columns:minmax(8rem,1fr) 2fr minmax(5rem,auto);
+  align-items:center; gap:.85rem; margin:.65rem 0}
+.bar-row strong {text-align:right; font-variant-numeric:tabular-nums}
+.track {height:1rem; position:relative; background:#eef3f8; border-radius:6px}
+.track:after {content:""; position:absolute; left:50%; height:100%; border-left:1px solid #5d7186}
+.bar {position:absolute; height:100%; border-radius:5px; min-width:2px}
+.plus {left:50%; background:#08716d}
+.minus {right:50%; background:#526c8b}
+summary {cursor:pointer; font-weight:700}
+footer {margin-top:1.4rem}
+@media(max-width:530px) {main {padding:1.5rem .7rem} .bar-row {gap:.5rem; font-size:.88rem}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="eyebrow">Cyclemeter · AMD Ryzen 5 3600XT · RDPMC · logical CPU 2</div>
+<h1>Cycles recovered by validating during conversion</h1>
+<p class="lead">The optimized parser saved <strong>3,365 cycles per 256 records</strong> (95% corrected interval <strong>3,276 to 3,479 cycles</strong>), a measured reduction of <strong>11.55%</strong>.</p>
+</header>
+
+      <section><h2>Whole-parser comparison</h2>
+      <div class="scroll"><table>
+      <thead><tr><th scope="col">Region</th><th scope="col">A cycles</th><th scope="col">B cycles</th>
+      <th scope="col">Savings in cycles</th><th scope="col">Savings in cycles (%)</th>
+      <th scope="col">Savings in instructions</th></tr></thead>
+      <tbody><tr><th scope='row'>Parse records</th><td>29,129.5</td><td>25,777.0</td><td><strong>+3,365.0</strong><small>[+3,276.0, +3,479.0]</small></td><td><strong>+11.55%</strong><small>[+11.27%, +11.98%]</small></td><td><strong>+22,832.0</strong><small>[+22,832.0, +22,832.0]</small></td></tr></tbody>
+    </table></div></section>
+      <section><h2>Stage measurements</h2>
+        <figure>
+      <div class="bar-row">
+        <span>Find commas</span>
+        <div class="track"><span class="bar minus"
+          style="width:1.674%"></span></div>
+        <strong>-201.0</strong>
+      </div>
+      <div class="bar-row">
+        <span>Validate fields</span>
+        <div class="track"><span class="bar plus"
+          style="width:48.000%"></span></div>
+        <strong>+5,763.5</strong>
+      </div>
+      <div class="bar-row">
+        <span>Convert numbers</span>
+        <div class="track"><span class="bar plus"
+          style="width:2.944%"></span></div>
+        <strong>+353.5</strong>
+      </div><figcaption>Median paired difference per 256 records. Positive values are savings.</figcaption></figure>
+        <div class="scroll"><table>
+      <thead><tr><th scope="col">Region</th><th scope="col">A cycles</th><th scope="col">B cycles</th>
+      <th scope="col">Savings in cycles</th><th scope="col">Savings in cycles (%)</th>
+      <th scope="col">Savings in instructions</th></tr></thead>
+      <tbody><tr><th scope='row'>Find commas</th><td>8,931.0</td><td>9,132.5</td><td><strong>-201.0</strong><small>[-260.0, +955.0]</small></td><td><strong>-2.25%</strong><small>[-2.92%, +9.47%]</small></td><td><strong>+0.0</strong><small>[+0.0, +0.0]</small></td></tr><tr class=highlight><th scope='row'>Validate fields</th><td>6,311.0</td><td>548.5</td><td><strong>+5,763.5</strong><small>[+5,624.0, +5,798.0]</small></td><td><strong>+91.27%</strong><small>[+91.08%, +91.44%]</small></td><td><strong>+27,696.0</strong><small>[+27,696.0, +27,696.0]</small></td></tr><tr><th scope='row'>Convert numbers</th><td>10,991.5</td><td>10,655.5</td><td><strong>+353.5</strong><small>[+158.0, +1,501.0]</small></td><td><strong>+3.21%</strong><small>[+1.45%, +12.35%]</small></td><td><strong>+0.0</strong><small>[+0.0, +0.0]</small></td></tr></tbody>
+    </table></div>
+        <p>The staged parser processes the entire batch in each pass and stores intermediate field views.
+        The whole parser performs the work record by record. The staged results locate the expensive
+        operation, while the whole-parser result gives the end-to-end cost.</p>
+      </section>
+<section><h2>What changed</h2><p>A retains the extra digit scan as the reference. B still checks the field count and rejects empty fields. It uses <code>std::from_chars</code> for unsigned decimal conversion, requires success and requires the parser to consume the entire field. The largest measured saving is in field validation. The comma-scanning interval includes zero, and the small conversion saving has nearly unchanged instruction counts.</p></section>
+<details><summary>Measurement protocol and verdicts</summary>
+<p>Both variants processed the same 256 records per sample and checked the expected sum.
+Each fresh process collected 101 samples. The paired runner alternated execution order
+and checked A/A repeatability before A/B. Counts are per batch. Cycles use the median
+within each process and retired instructions use the mean.</p>
+<p>The A and B columns show the median of each side. The change and savings columns use
+paired differences and a median sign-test interval corrected for the planned checkpoints
+and metrics. The comparison thresholds were +10% for cycles and +1% for instructions.
+When the interval leaves the decision unresolved, Cyclemeter reports
+<code>INCONCLUSIVE</code> and returns exit code 3.</p>
+<div class="scroll"><table>
+      <thead><tr><th>Mode</th><th>Comparison</th><th>Pairs</th><th>Cyclemeter verdict</th></tr></thead>
+      <tbody><tr><th scope='row'>Whole parser</th><td>A/A</td><td>12</td><td>OK</td></tr><tr><th scope='row'>Whole parser</th><td>A/B</td><td>12</td><td>OK</td></tr><tr><th scope='row'>Separate stages</th><td>A/A</td><td>12</td><td>OK</td></tr><tr><th scope='row'>Separate stages</th><td>A/B</td><td>12</td><td>OK</td></tr></tbody></table></div>
+<p>On Linux and macOS, all four parser executables passed the same 28 validation cases. Removing the full-consumption check in a test build made both optimized variants fail on malformed inputs.</p>
+</details>
+<footer><a href="../../../README.md#measure-the-parser-by-stage">Run the parser demo</a>
+ · <a href="stage-breakdown.html">Companion measurement</a></footer>
+</main></body>
+</html>
