@@ -1,5 +1,55 @@
 # Cyclemeter
 
+Cyclemeter measures CPU cycles, instructions and latency in named blocks of C++ code.
+Use paired measurements to check whether a change made a block more expensive.
+
+## Try the CSV parser demo
+
+From a [v0.1.0 checkout](https://github.com/DzemalMemic/cyclemeter/releases/tag/v0.1.0),
+run one command on Linux with access to hardware performance counters, Bash,
+Python 3, CMake 3.16+, a C++17 compiler and a build tool:
+
+```sh
+bash examples/parser_demo/run.sh
+```
+
+Both parsers produce the same checksum. The candidate makes an extra pass over
+the digits before converting them. The demo checks repeatability with A/A
+before comparing the baseline and candidate in A/B. Open the printed
+`comparison/report.html` path for the confidence intervals and verdict.
+The live demo preserves the comparison exit codes: 0 for `OK`, 1 for
+`REGRESSION`, 2 for `NOT COMPARABLE` or an execution error, and 3 for
+`INCONCLUSIVE`.
+
+To see the recorded Linux comparison on any platform with Bash and Python 3:
+
+```sh
+bash examples/parser_demo/run.sh --recorded
+```
+
+The preview renders an actual RDPMC run on a Ryzen 5 3600XT using 12 pairs
+per phase. In that run the candidate used **29.61% more cycles**, with a
+corrected interval of **+27.50% to +40.16%**. The preview reads saved summaries.
+
+### Link Cyclemeter from CMake
+
+After [installing Cyclemeter](#building-and-testing), point `CMAKE_PREFIX_PATH`
+at the installation prefix when configuring your project.
+
+```cmake
+cmake_minimum_required(VERSION 3.16)
+project(my_app LANGUAGES CXX)
+
+find_package(cyclemeter 0.1 CONFIG REQUIRED)
+add_executable(my_app main.cpp)
+target_link_libraries(my_app PRIVATE cyclemeter::cyclemeter)
+```
+
+The [standalone parser CMake project](examples/parser_demo/CMakeLists.txt) uses
+the same installed package.
+
+## What Cyclemeter measures
+
 A small C++ library that measures what a block of code costs the processor. You mark a block, run the program, and
 get a report with, for every block:
 

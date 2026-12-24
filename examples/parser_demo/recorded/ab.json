@@ -1,0 +1,34 @@
+{
+  "phase": "A/B",
+  "pairs": 12,
+  "status": 1,
+  "rows": [
+    {
+      "region": "parse_records",
+      "metric": "instructions",
+      "low": 28.863001865874583,
+      "median": 28.863017202156556,
+      "high": 28.86302910338635,
+      "limit": 1.0
+    },
+    {
+      "region": "parse_records",
+      "metric": "cycles",
+      "low": 27.500879043600563,
+      "median": 29.609881406857564,
+      "high": 40.16177246351327,
+      "limit": 10.0
+    }
+  ],
+  "problems": [],
+  "checkpoints": [
+    {
+      "pairs": 12,
+      "status": 1
+    }
+  ],
+  "elapsed_seconds": 0.6242099489900284,
+  "started": "2026-12-24T06:53:29.550087+00:00",
+  "cpu": 0,
+  "precision_pct": null
+}
