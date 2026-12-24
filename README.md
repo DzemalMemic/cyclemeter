@@ -21,7 +21,8 @@ The live demo preserves the comparison exit codes: 0 for `OK`, 1 for
 `REGRESSION`, 2 for `NOT COMPARABLE` or an execution error, and 3 for
 `INCONCLUSIVE`.
 
-To see the recorded Linux comparison on any platform with Bash and Python 3:
+[Download the recorded HTML report](https://github.com/DzemalMemic/cyclemeter/releases/download/v0.1.0/parser-demo.html)
+or render it locally with Bash and Python 3:
 
 ```sh
 bash examples/parser_demo/run.sh --recorded
