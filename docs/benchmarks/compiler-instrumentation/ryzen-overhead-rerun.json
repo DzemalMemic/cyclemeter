@@ -1,0 +1,5198 @@
+{
+  "host": "AMD Ryzen 5 3600XT, CPU 2",
+  "toolchain": "Clang 20.1.2 on Ubuntu x86-64",
+  "counter_backend": "RDPMC",
+  "perf_user_counter_coverage_percent": 100,
+  "series": {
+    "original_workload_before": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": true,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 1.201035,
+            "manual_repeat": 124.9495,
+            "compiler": 125.83,
+            "manual": 125.0925
+          },
+          "overhead_vs_baseline": {
+            "manual": 123.880985,
+            "compiler": 124.57597000000001
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.26921116350198115,
+            0.7224482400757015,
+            0.9846408769358161
+          ],
+          "manual_aa_percent_ci95": [
+            -0.4649567741729643,
+            -0.14925026366244265,
+            0.4001344451735722
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "cycles_per_call": {
+          "medians": {
+            "baseline": 6.283212499999999,
+            "manual_repeat": 533.7418425000001,
+            "compiler": 537.233969,
+            "manual": 534.4325375000001
+          },
+          "overhead_vs_baseline": {
+            "manual": 528.1240195,
+            "compiler": 530.8917785
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.12464403957255232,
+            0.6475835373609629,
+            0.77988184783786
+          ],
+          "manual_aa_percent_ci95": [
+            -0.3709210468337609,
+            -0.14108144517309684,
+            0.08565785475813659
+          ],
+          "verdict": "higher"
+        },
+        "instructions_per_call": {
+          "medians": {
+            "baseline": 13.8616385,
+            "manual_repeat": 786.779677,
+            "compiler": 801.8421519999999,
+            "manual": 786.7797235
+          },
+          "overhead_vs_baseline": {
+            "manual": 772.918082,
+            "compiler": 787.9804985000001
+          },
+          "compiler_vs_manual_percent_ci95": [
+            1.9144337724600113,
+            1.9144400919110849,
+            1.9144440396833717
+          ],
+          "manual_aa_percent_ci95": [
+            -1.080353160265446e-05,
+            -5.846617429083878e-06,
+            1.0168030195600863e-06
+          ],
+          "verdict": "higher"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.1803,
+              "cycles_per_call": 6.389811,
+              "instructions_per_call": 13.861681
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.458,
+              "cycles_per_call": 535.612344,
+              "instructions_per_call": 786.779734
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.355,
+              "cycles_per_call": 534.711741,
+              "instructions_per_call": 801.842169
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.958,
+              "cycles_per_call": 534.83441,
+              "instructions_per_call": 786.779718
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.552,
+              "cycles_per_call": 537.609412,
+              "instructions_per_call": 786.779724
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.28016,
+              "cycles_per_call": 6.290426,
+              "instructions_per_call": 13.861702
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.872,
+              "cycles_per_call": 532.820304,
+              "instructions_per_call": 786.779762
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 124.654,
+              "cycles_per_call": 533.754822,
+              "instructions_per_call": 801.842153
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18024,
+              "cycles_per_call": 6.227225,
+              "instructions_per_call": 13.861637
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.024,
+              "cycles_per_call": 534.030665,
+              "instructions_per_call": 786.779662
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.493,
+              "cycles_per_call": 532.358783,
+              "instructions_per_call": 786.779669
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.757,
+              "cycles_per_call": 536.79624,
+              "instructions_per_call": 801.842136
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.106,
+              "cycles_per_call": 542.507744,
+              "instructions_per_call": 801.842083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.765,
+              "cycles_per_call": 533.992787,
+              "instructions_per_call": 786.779704
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.27709,
+              "cycles_per_call": 6.256453,
+              "instructions_per_call": 13.861671
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.645,
+              "cycles_per_call": 537.335969,
+              "instructions_per_call": 786.779776
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.702,
+              "cycles_per_call": 537.176708,
+              "instructions_per_call": 801.842104
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.646,
+              "cycles_per_call": 532.93946,
+              "instructions_per_call": 786.779644
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.787,
+              "cycles_per_call": 533.813439,
+              "instructions_per_call": 786.779668
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.23615,
+              "cycles_per_call": 6.369696,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.287,
+              "cycles_per_call": 538.36211,
+              "instructions_per_call": 786.77955
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.3,
+              "cycles_per_call": 531.665886,
+              "instructions_per_call": 786.779712
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.3457,
+              "cycles_per_call": 6.267982,
+              "instructions_per_call": 13.861666
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.327,
+              "cycles_per_call": 535.361967,
+              "instructions_per_call": 801.842197
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.928,
+              "cycles_per_call": 537.94916,
+              "instructions_per_call": 801.842033
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.908,
+              "cycles_per_call": 538.036173,
+              "instructions_per_call": 786.779699
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18448,
+              "cycles_per_call": 6.302915,
+              "instructions_per_call": 13.861648
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.843,
+              "cycles_per_call": 533.858587,
+              "instructions_per_call": 786.779695
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.631,
+              "cycles_per_call": 536.323295,
+              "instructions_per_call": 801.842168
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.253,
+              "cycles_per_call": 533.652365,
+              "instructions_per_call": 786.779609
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.35041,
+              "cycles_per_call": 6.312178,
+              "instructions_per_call": 13.861603
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.599,
+              "cycles_per_call": 533.379318,
+              "instructions_per_call": 786.779801
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.1977,
+              "cycles_per_call": 6.275185,
+              "instructions_per_call": 13.861637
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.706,
+              "cycles_per_call": 533.505859,
+              "instructions_per_call": 786.779678
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.764,
+              "cycles_per_call": 540.89339,
+              "instructions_per_call": 801.842042
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.528,
+              "cycles_per_call": 535.941073,
+              "instructions_per_call": 786.779724
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.805,
+              "cycles_per_call": 533.424219,
+              "instructions_per_call": 786.779698
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.17733,
+              "cycles_per_call": 6.270703,
+              "instructions_per_call": 13.8616
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.345,
+              "cycles_per_call": 536.475265,
+              "instructions_per_call": 801.842104
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.388,
+              "cycles_per_call": 535.410168,
+              "instructions_per_call": 786.77972
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20702,
+              "cycles_per_call": 6.300762,
+              "instructions_per_call": 13.861639
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.812,
+              "cycles_per_call": 534.01409,
+              "instructions_per_call": 786.779723
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.348,
+              "cycles_per_call": 531.276587,
+              "instructions_per_call": 786.779676
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.478,
+              "cycles_per_call": 539.664145,
+              "instructions_per_call": 801.842164
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.689,
+              "cycles_per_call": 535.972518,
+              "instructions_per_call": 786.779796
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.161,
+              "cycles_per_call": 537.377585,
+              "instructions_per_call": 786.779663
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 124.685,
+              "cycles_per_call": 532.487501,
+              "instructions_per_call": 801.842211
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34542,
+              "cycles_per_call": 6.248136,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.783,
+              "cycles_per_call": 537.29123,
+              "instructions_per_call": 801.842204
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.574,
+              "cycles_per_call": 536.284077,
+              "instructions_per_call": 786.779736
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.854,
+              "cycles_per_call": 536.663098,
+              "instructions_per_call": 786.779728
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20136,
+              "cycles_per_call": 6.314685,
+              "instructions_per_call": 13.861636
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.525,
+              "cycles_per_call": 532.884887,
+              "instructions_per_call": 786.779614
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.53,
+              "cycles_per_call": 536.779817,
+              "instructions_per_call": 801.842233
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.076,
+              "cycles_per_call": 534.445678,
+              "instructions_per_call": 786.779721
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.28899,
+              "cycles_per_call": 6.287385,
+              "instructions_per_call": 13.861683
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.31482,
+              "cycles_per_call": 6.27093,
+              "instructions_per_call": 13.861682
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.552,
+              "cycles_per_call": 536.79422,
+              "instructions_per_call": 786.779772
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.687,
+              "cycles_per_call": 536.439365,
+              "instructions_per_call": 786.779663
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.89,
+              "cycles_per_call": 537.463302,
+              "instructions_per_call": 801.84218
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.843,
+              "cycles_per_call": 533.390279,
+              "instructions_per_call": 786.779704
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.925,
+              "cycles_per_call": 533.83132,
+              "instructions_per_call": 786.779638
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20048,
+              "cycles_per_call": 6.336302,
+              "instructions_per_call": 13.861639
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.209,
+              "cycles_per_call": 538.770387,
+              "instructions_per_call": 801.842111
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.669,
+              "cycles_per_call": 540.737248,
+              "instructions_per_call": 801.8421
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.17247,
+              "cycles_per_call": 6.258077,
+              "instructions_per_call": 13.861683
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.236,
+              "cycles_per_call": 536.600614,
+              "instructions_per_call": 786.779644
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.311,
+              "cycles_per_call": 535.863298,
+              "instructions_per_call": 786.779711
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.727,
+              "cycles_per_call": 533.002776,
+              "instructions_per_call": 786.779675
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.23847,
+              "cycles_per_call": 6.363011,
+              "instructions_per_call": 13.861668
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.123,
+              "cycles_per_call": 532.546608,
+              "instructions_per_call": 786.77976
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 128.108,
+              "cycles_per_call": 542.229263,
+              "instructions_per_call": 801.842134
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 127.45,
+              "cycles_per_call": 542.76313,
+              "instructions_per_call": 786.779793
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34734,
+              "cycles_per_call": 6.291099,
+              "instructions_per_call": 13.861635
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.806,
+              "cycles_per_call": 532.31176,
+              "instructions_per_call": 786.779699
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.877,
+              "cycles_per_call": 537.608455,
+              "instructions_per_call": 801.842074
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.245,
+              "cycles_per_call": 535.485448,
+              "instructions_per_call": 786.779737
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.64,
+              "cycles_per_call": 536.859922,
+              "instructions_per_call": 801.842114
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.974,
+              "cycles_per_call": 534.446753,
+              "instructions_per_call": 786.779674
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20071,
+              "cycles_per_call": 6.27904,
+              "instructions_per_call": 13.861675
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.754,
+              "cycles_per_call": 533.446904,
+              "instructions_per_call": 786.779679
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18227,
+              "cycles_per_call": 6.2317,
+              "instructions_per_call": 13.861599
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.31,
+              "cycles_per_call": 536.994973,
+              "instructions_per_call": 801.842186
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 123.852,
+              "cycles_per_call": 529.917103,
+              "instructions_per_call": 786.779687
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.997,
+              "cycles_per_call": 529.548366,
+              "instructions_per_call": 786.779727
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.882,
+              "cycles_per_call": 537.91801,
+              "instructions_per_call": 801.842151
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18661,
+              "cycles_per_call": 6.278219,
+              "instructions_per_call": 13.861601
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.699,
+              "cycles_per_call": 532.076256,
+              "instructions_per_call": 786.779744
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18456,
+              "cycles_per_call": 6.259329,
+              "instructions_per_call": 13.861638
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.062,
+              "cycles_per_call": 533.864458,
+              "instructions_per_call": 786.779708
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.952,
+              "cycles_per_call": 538.02797,
+              "instructions_per_call": 801.842244
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.83,
+              "cycles_per_call": 533.091647,
+              "instructions_per_call": 786.779662
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.5,
+              "cycles_per_call": 536.163541,
+              "instructions_per_call": 801.842188
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.129,
+              "cycles_per_call": 536.807345,
+              "instructions_per_call": 786.77975
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.46,
+              "cycles_per_call": 535.046328,
+              "instructions_per_call": 786.779664
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19878,
+              "cycles_per_call": 6.357576,
+              "instructions_per_call": 13.861601
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "original_workload_after": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": true,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 1.198525,
+            "manual_repeat": 124.7435,
+            "compiler": 126.125,
+            "manual": 124.957
+          },
+          "overhead_vs_baseline": {
+            "manual": 123.710845,
+            "compiler": 124.937225
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.36555320918922884,
+            0.9668514317370036,
+            1.7563117453347932
+          ],
+          "manual_aa_percent_ci95": [
+            -0.572493251904993,
+            -0.0363934016901879,
+            0.3163563476539011
+          ],
+          "verdict": "higher"
+        },
+        "cycles_per_call": {
+          "medians": {
+            "baseline": 6.30465,
+            "manual_repeat": 532.8454115,
+            "compiler": 537.5886835,
+            "manual": 533.162981
+          },
+          "overhead_vs_baseline": {
+            "manual": 526.8671925,
+            "compiler": 531.2624525
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.47909913421619876,
+            0.9474779129291067,
+            1.5282303566783284
+          ],
+          "manual_aa_percent_ci95": [
+            -0.5632142096658521,
+            -0.10931604871095013,
+            0.2966876745274849
+          ],
+          "verdict": "higher"
+        },
+        "instructions_per_call": {
+          "medians": {
+            "baseline": 13.861634500000001,
+            "manual_repeat": 778.7147095,
+            "compiler": 774.6993035,
+            "manual": 778.714702
+          },
+          "overhead_vs_baseline": {
+            "manual": 764.853061,
+            "compiler": 760.837672
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.515646096521849,
+            -0.5156418154196263,
+            -0.5156367505732784
+          ],
+          "manual_aa_percent_ci95": [
+            2.568334656061211e-07,
+            2.1830845686743316e-06,
+            7.448170302737367e-06
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34997,
+              "cycles_per_call": 6.375026,
+              "instructions_per_call": 13.861604
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.633,
+              "cycles_per_call": 530.851303,
+              "instructions_per_call": 778.714763
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.736,
+              "cycles_per_call": 537.238673,
+              "instructions_per_call": 774.699357
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.57,
+              "cycles_per_call": 531.890189,
+              "instructions_per_call": 778.714634
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.547,
+              "cycles_per_call": 532.446677,
+              "instructions_per_call": 778.7147
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19548,
+              "cycles_per_call": 6.345521,
+              "instructions_per_call": 13.861635
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.324,
+              "cycles_per_call": 530.621987,
+              "instructions_per_call": 778.71466
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.233,
+              "cycles_per_call": 542.341278,
+              "instructions_per_call": 774.699383
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18839,
+              "cycles_per_call": 6.264029,
+              "instructions_per_call": 13.861652
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.227,
+              "cycles_per_call": 530.74736,
+              "instructions_per_call": 778.714722
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.62,
+              "cycles_per_call": 532.322022,
+              "instructions_per_call": 778.714687
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.728,
+              "cycles_per_call": 536.930347,
+              "instructions_per_call": 774.699245
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.366,
+              "cycles_per_call": 535.671771,
+              "instructions_per_call": 774.699386
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.318,
+              "cycles_per_call": 531.096466,
+              "instructions_per_call": 778.714648
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.2075,
+              "cycles_per_call": 6.274653,
+              "instructions_per_call": 13.861655
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.851,
+              "cycles_per_call": 535.897451,
+              "instructions_per_call": 778.714715
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.675,
+              "cycles_per_call": 536.690798,
+              "instructions_per_call": 774.699304
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.969,
+              "cycles_per_call": 534.340629,
+              "instructions_per_call": 778.714705
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.924,
+              "cycles_per_call": 534.126256,
+              "instructions_per_call": 778.714699
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.29797,
+              "cycles_per_call": 6.275481,
+              "instructions_per_call": 13.861602
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.917,
+              "cycles_per_call": 533.587724,
+              "instructions_per_call": 778.714713
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.896,
+              "cycles_per_call": 529.695114,
+              "instructions_per_call": 778.714709
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19225,
+              "cycles_per_call": 6.349229,
+              "instructions_per_call": 13.861632
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.072,
+              "cycles_per_call": 537.451906,
+              "instructions_per_call": 774.699297
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.479,
+              "cycles_per_call": 536.284261,
+              "instructions_per_call": 774.699261
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 123.966,
+              "cycles_per_call": 529.841733,
+              "instructions_per_call": 778.714635
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18692,
+              "cycles_per_call": 6.238319,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.419,
+              "cycles_per_call": 535.486701,
+              "instructions_per_call": 778.714718
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.844,
+              "cycles_per_call": 540.651046,
+              "instructions_per_call": 774.69924
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.872,
+              "cycles_per_call": 532.866737,
+              "instructions_per_call": 778.714712
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34217,
+              "cycles_per_call": 6.322605,
+              "instructions_per_call": 13.861678
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.591,
+              "cycles_per_call": 535.884917,
+              "instructions_per_call": 778.714578
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18822,
+              "cycles_per_call": 6.250355,
+              "instructions_per_call": 13.861668
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.61,
+              "cycles_per_call": 532.824086,
+              "instructions_per_call": 778.714686
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.473,
+              "cycles_per_call": 536.193387,
+              "instructions_per_call": 774.699254
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.016,
+              "cycles_per_call": 533.464693,
+              "instructions_per_call": 778.714708
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.854,
+              "cycles_per_call": 533.425149,
+              "instructions_per_call": 778.714798
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19434,
+              "cycles_per_call": 6.341222,
+              "instructions_per_call": 13.861664
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.667,
+              "cycles_per_call": 536.68696,
+              "instructions_per_call": 774.699356
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.99,
+              "cycles_per_call": 532.861269,
+              "instructions_per_call": 778.71474
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20231,
+              "cycles_per_call": 6.312087,
+              "instructions_per_call": 13.861612
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.837,
+              "cycles_per_call": 529.841368,
+              "instructions_per_call": 778.714722
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.128,
+              "cycles_per_call": 530.715287,
+              "instructions_per_call": 778.714727
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.213,
+              "cycles_per_call": 535.505933,
+              "instructions_per_call": 774.699256
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.717,
+              "cycles_per_call": 531.853652,
+              "instructions_per_call": 778.714628
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.944,
+              "cycles_per_call": 538.542086,
+              "instructions_per_call": 778.71465
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.505,
+              "cycles_per_call": 538.457162,
+              "instructions_per_call": 774.699234
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20787,
+              "cycles_per_call": 6.370583,
+              "instructions_per_call": 13.861616
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.425,
+              "cycles_per_call": 540.723352,
+              "instructions_per_call": 774.699362
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 123.927,
+              "cycles_per_call": 529.737049,
+              "instructions_per_call": 778.714685
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.597,
+              "cycles_per_call": 532.584238,
+              "instructions_per_call": 778.714715
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19667,
+              "cycles_per_call": 6.317588,
+              "instructions_per_call": 13.861672
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.164,
+              "cycles_per_call": 534.038822,
+              "instructions_per_call": 778.714706
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.207,
+              "cycles_per_call": 537.725461,
+              "instructions_per_call": 774.69929
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.29,
+              "cycles_per_call": 530.97697,
+              "instructions_per_call": 778.714724
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19299,
+              "cycles_per_call": 6.303233,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18782,
+              "cycles_per_call": 6.260714,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.268,
+              "cycles_per_call": 534.766986,
+              "instructions_per_call": 778.714711
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.187,
+              "cycles_per_call": 530.860094,
+              "instructions_per_call": 778.714713
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.754,
+              "cycles_per_call": 537.32905,
+              "instructions_per_call": 774.699354
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.222,
+              "cycles_per_call": 534.469233,
+              "instructions_per_call": 778.714711
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.317,
+              "cycles_per_call": 533.942525,
+              "instructions_per_call": 778.714748
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19093,
+              "cycles_per_call": 6.290795,
+              "instructions_per_call": 13.861652
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.416,
+              "cycles_per_call": 535.854451,
+              "instructions_per_call": 774.699293
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.178,
+              "cycles_per_call": 538.639284,
+              "instructions_per_call": 774.699303
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.183,
+              "cycles_per_call": 6.262079,
+              "instructions_per_call": 13.861642
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.836,
+              "cycles_per_call": 536.596608,
+              "instructions_per_call": 778.71465
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.224,
+              "cycles_per_call": 533.791635,
+              "instructions_per_call": 778.714666
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.733,
+              "cycles_per_call": 535.81487,
+              "instructions_per_call": 778.714679
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21739,
+              "cycles_per_call": 6.306067,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.373,
+              "cycles_per_call": 531.412676,
+              "instructions_per_call": 778.714666
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.246,
+              "cycles_per_call": 543.583429,
+              "instructions_per_call": 774.699327
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 127.025,
+              "cycles_per_call": 540.5886,
+              "instructions_per_call": 778.714677
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.3763,
+              "cycles_per_call": 6.458527,
+              "instructions_per_call": 13.861615
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.179,
+              "cycles_per_call": 536.481252,
+              "instructions_per_call": 778.71492
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.371,
+              "cycles_per_call": 539.561069,
+              "instructions_per_call": 774.699294
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.236,
+              "cycles_per_call": 529.353956,
+              "instructions_per_call": 778.714687
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.718,
+              "cycles_per_call": 541.660951,
+              "instructions_per_call": 774.699314
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.021,
+              "cycles_per_call": 534.20543,
+              "instructions_per_call": 778.714711
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.2128,
+              "cycles_per_call": 6.352216,
+              "instructions_per_call": 13.861605
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.344,
+              "cycles_per_call": 534.907912,
+              "instructions_per_call": 778.714651
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19314,
+              "cycles_per_call": 6.261925,
+              "instructions_per_call": 13.861635
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.645,
+              "cycles_per_call": 545.404892,
+              "instructions_per_call": 774.69927
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.062,
+              "cycles_per_call": 529.84833,
+              "instructions_per_call": 778.714773
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.331,
+              "cycles_per_call": 530.697155,
+              "instructions_per_call": 778.714618
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.577,
+              "cycles_per_call": 538.851326,
+              "instructions_per_call": 774.699346
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20119,
+              "cycles_per_call": 6.291286,
+              "instructions_per_call": 13.861636
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.378,
+              "cycles_per_call": 531.56141,
+              "instructions_per_call": 778.714708
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34517,
+              "cycles_per_call": 6.282468,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.177,
+              "cycles_per_call": 531.050689,
+              "instructions_per_call": 778.714704
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.545,
+              "cycles_per_call": 539.799404,
+              "instructions_per_call": 774.699328
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.937,
+              "cycles_per_call": 540.166264,
+              "instructions_per_call": 778.714744
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.476,
+              "cycles_per_call": 535.986319,
+              "instructions_per_call": 774.699308
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.253,
+              "cycles_per_call": 536.3418,
+              "instructions_per_call": 778.714522
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 128.925,
+              "cycles_per_call": 546.898351,
+              "instructions_per_call": 778.714667
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20038,
+              "cycles_per_call": 6.420151,
+              "instructions_per_call": 13.861671
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_workload_before": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": true,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 1.2024,
+            "manual_repeat": 125.366,
+            "compiler": 126.0065,
+            "manual": 125.36
+          },
+          "overhead_vs_baseline": {
+            "manual": 124.05192,
+            "compiler": 124.79628
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.30613380830457615,
+            0.6323465955961671,
+            0.9884242929519615
+          ],
+          "manual_aa_percent_ci95": [
+            -0.38017335905172756,
+            -0.08164239908579063,
+            0.7340861188802839
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "cycles_per_call": {
+          "medians": {
+            "baseline": 6.306209,
+            "manual_repeat": 534.69453,
+            "compiler": 537.7327315,
+            "manual": 534.1786979999999
+          },
+          "overhead_vs_baseline": {
+            "manual": 527.8585335,
+            "compiler": 531.480509
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.3871092284477573,
+            0.675791420405103,
+            0.8382003997917886
+          ],
+          "manual_aa_percent_ci95": [
+            -0.29241857959061424,
+            0.015761178629059014,
+            0.5567704575824006
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "instructions_per_call": {
+          "medians": {
+            "baseline": 13.8616435,
+            "manual_repeat": 786.779736,
+            "compiler": 801.842205,
+            "manual": 786.7797485000001
+          },
+          "overhead_vs_baseline": {
+            "manual": 772.9181040000001,
+            "compiler": 787.980562
+          },
+          "compiler_vs_manual_percent_ci95": [
+            1.9144388759410935,
+            1.9144444883943512,
+            1.9144526100816295
+          ],
+          "manual_aa_percent_ci95": [
+            -6.227918236678676e-06,
+            7.626022702211799e-07,
+            5.846617390226072e-06
+          ],
+          "verdict": "higher"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.1919,
+              "cycles_per_call": 6.343874,
+              "instructions_per_call": 13.861615
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.929,
+              "cycles_per_call": 532.69766,
+              "instructions_per_call": 786.779718
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.742,
+              "cycles_per_call": 536.679145,
+              "instructions_per_call": 801.842236
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.832,
+              "cycles_per_call": 535.647258,
+              "instructions_per_call": 786.77971
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.768,
+              "cycles_per_call": 535.68623,
+              "instructions_per_call": 786.77963
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.27552,
+              "cycles_per_call": 6.281795,
+              "instructions_per_call": 13.861642
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.254,
+              "cycles_per_call": 535.024808,
+              "instructions_per_call": 786.779725
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.312,
+              "cycles_per_call": 539.080795,
+              "instructions_per_call": 801.842153
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.46813,
+              "cycles_per_call": 7.349951,
+              "instructions_per_call": 13.861648
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.605,
+              "cycles_per_call": 535.471015,
+              "instructions_per_call": 786.779728
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.189,
+              "cycles_per_call": 533.609638,
+              "instructions_per_call": 786.779732
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.596,
+              "cycles_per_call": 537.124901,
+              "instructions_per_call": 801.842276
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.147,
+              "cycles_per_call": 538.144636,
+              "instructions_per_call": 801.842203
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.156,
+              "cycles_per_call": 531.564818,
+              "instructions_per_call": 786.779778
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18954,
+              "cycles_per_call": 6.32189,
+              "instructions_per_call": 13.861675
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.762,
+              "cycles_per_call": 535.6236,
+              "instructions_per_call": 786.779676
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.799,
+              "cycles_per_call": 541.775957,
+              "instructions_per_call": 801.842251
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.697,
+              "cycles_per_call": 534.7334,
+              "instructions_per_call": 786.779766
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.781,
+              "cycles_per_call": 531.772647,
+              "instructions_per_call": 786.779726
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.30312,
+              "cycles_per_call": 6.266702,
+              "instructions_per_call": 13.861614
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.4,
+              "cycles_per_call": 534.65566,
+              "instructions_per_call": 786.779669
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.963,
+              "cycles_per_call": 533.73317,
+              "instructions_per_call": 786.779749
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18572,
+              "cycles_per_call": 6.256837,
+              "instructions_per_call": 13.861643
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.884,
+              "cycles_per_call": 539.38639,
+              "instructions_per_call": 801.842237
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.977,
+              "cycles_per_call": 537.48411,
+              "instructions_per_call": 801.84224
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.046,
+              "cycles_per_call": 536.707072,
+              "instructions_per_call": 786.779789
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20222,
+              "cycles_per_call": 6.273358,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.744,
+              "cycles_per_call": 531.294142,
+              "instructions_per_call": 786.779767
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.451,
+              "cycles_per_call": 535.05715,
+              "instructions_per_call": 801.842172
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.831,
+              "cycles_per_call": 533.292211,
+              "instructions_per_call": 786.779727
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20413,
+              "cycles_per_call": 6.33822,
+              "instructions_per_call": 13.861614
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.04,
+              "cycles_per_call": 534.151807,
+              "instructions_per_call": 786.779817
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18946,
+              "cycles_per_call": 6.274046,
+              "instructions_per_call": 13.861676
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.338,
+              "cycles_per_call": 536.632977,
+              "instructions_per_call": 786.779669
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.178,
+              "cycles_per_call": 534.772393,
+              "instructions_per_call": 801.842207
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.193,
+              "cycles_per_call": 530.894567,
+              "instructions_per_call": 786.779772
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.16,
+              "cycles_per_call": 534.190832,
+              "instructions_per_call": 786.779709
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19903,
+              "cycles_per_call": 6.293178,
+              "instructions_per_call": 13.861613
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.771,
+              "cycles_per_call": 536.161485,
+              "instructions_per_call": 801.842186
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.166,
+              "cycles_per_call": 534.093958,
+              "instructions_per_call": 786.779758
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19138,
+              "cycles_per_call": 6.310487,
+              "instructions_per_call": 13.861627
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.578,
+              "cycles_per_call": 534.697633,
+              "instructions_per_call": 786.779781
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.809,
+              "cycles_per_call": 533.827149,
+              "instructions_per_call": 786.779738
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.215,
+              "cycles_per_call": 541.291582,
+              "instructions_per_call": 801.842226
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.825,
+              "cycles_per_call": 536.111198,
+              "instructions_per_call": 786.779621
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.339,
+              "cycles_per_call": 536.182953,
+              "instructions_per_call": 786.779777
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.004,
+              "cycles_per_call": 539.959927,
+              "instructions_per_call": 801.842241
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18289,
+              "cycles_per_call": 6.28314,
+              "instructions_per_call": 13.861611
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.71,
+              "cycles_per_call": 535.587975,
+              "instructions_per_call": 801.842154
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.672,
+              "cycles_per_call": 540.944485,
+              "instructions_per_call": 786.779807
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.479,
+              "cycles_per_call": 531.135991,
+              "instructions_per_call": 786.779771
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20067,
+              "cycles_per_call": 6.310309,
+              "instructions_per_call": 13.861651
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.851,
+              "cycles_per_call": 540.539316,
+              "instructions_per_call": 786.779721
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.275,
+              "cycles_per_call": 538.774833,
+              "instructions_per_call": 801.842209
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 127.86,
+              "cycles_per_call": 544.117642,
+              "instructions_per_call": 786.779767
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20795,
+              "cycles_per_call": 6.335235,
+              "instructions_per_call": 13.861643
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19141,
+              "cycles_per_call": 6.267511,
+              "instructions_per_call": 13.861626
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.943,
+              "cycles_per_call": 532.594749,
+              "instructions_per_call": 786.779742
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.468,
+              "cycles_per_call": 531.037343,
+              "instructions_per_call": 786.779741
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.544,
+              "cycles_per_call": 535.74571,
+              "instructions_per_call": 801.842301
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.101,
+              "cycles_per_call": 532.946701,
+              "instructions_per_call": 786.779645
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.874,
+              "cycles_per_call": 532.143504,
+              "instructions_per_call": 786.779702
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20258,
+              "cycles_per_call": 6.341034,
+              "instructions_per_call": 13.861693
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.948,
+              "cycles_per_call": 535.837049,
+              "instructions_per_call": 801.842189
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.98,
+              "cycles_per_call": 537.981353,
+              "instructions_per_call": 801.842154
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.32857,
+              "cycles_per_call": 6.231087,
+              "instructions_per_call": 13.861666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.142,
+              "cycles_per_call": 538.61675,
+              "instructions_per_call": 786.779792
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.632,
+              "cycles_per_call": 535.548562,
+              "instructions_per_call": 786.779734
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.99,
+              "cycles_per_call": 537.918606,
+              "instructions_per_call": 786.77986
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21522,
+              "cycles_per_call": 6.280115,
+              "instructions_per_call": 13.861614
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.19,
+              "cycles_per_call": 536.492463,
+              "instructions_per_call": 786.779729
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.033,
+              "cycles_per_call": 536.257666,
+              "instructions_per_call": 801.842146
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.465,
+              "cycles_per_call": 531.062398,
+              "instructions_per_call": 786.779757
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.23151,
+              "cycles_per_call": 6.275411,
+              "instructions_per_call": 13.861692
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.279,
+              "cycles_per_call": 537.987007,
+              "instructions_per_call": 786.779771
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.94,
+              "cycles_per_call": 539.611788,
+              "instructions_per_call": 801.842193
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.519,
+              "cycles_per_call": 531.627297,
+              "instructions_per_call": 786.779779
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.695,
+              "cycles_per_call": 535.743273,
+              "instructions_per_call": 801.84223
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.153,
+              "cycles_per_call": 536.296923,
+              "instructions_per_call": 786.77969
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19388,
+              "cycles_per_call": 6.318703,
+              "instructions_per_call": 13.861659
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.554,
+              "cycles_per_call": 532.602164,
+              "instructions_per_call": 786.779748
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21077,
+              "cycles_per_call": 6.383369,
+              "instructions_per_call": 13.861646
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.829,
+              "cycles_per_call": 537.132309,
+              "instructions_per_call": 801.842235
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.326,
+              "cycles_per_call": 534.294502,
+              "instructions_per_call": 786.779638
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.072,
+              "cycles_per_call": 536.380864,
+              "instructions_per_call": 786.779753
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.924,
+              "cycles_per_call": 539.36111,
+              "instructions_per_call": 801.842059
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.26177,
+              "cycles_per_call": 6.375077,
+              "instructions_per_call": 13.861644
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.139,
+              "cycles_per_call": 533.77314,
+              "instructions_per_call": 786.779802
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21077,
+              "cycles_per_call": 6.302109,
+              "instructions_per_call": 13.861681
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.105,
+              "cycles_per_call": 534.205589,
+              "instructions_per_call": 786.779736
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.469,
+              "cycles_per_call": 538.620166,
+              "instructions_per_call": 801.842124
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.332,
+              "cycles_per_call": 535.279627,
+              "instructions_per_call": 786.779714
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.742,
+              "cycles_per_call": 540.021106,
+              "instructions_per_call": 801.842115
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.0,
+              "cycles_per_call": 535.555936,
+              "instructions_per_call": 786.779751
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.813,
+              "cycles_per_call": 532.367878,
+              "instructions_per_call": 786.779747
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20015,
+              "cycles_per_call": 6.342186,
+              "instructions_per_call": 13.861661
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_workload_after": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": true,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 1.19689,
+            "manual_repeat": 124.954,
+            "compiler": 126.0655,
+            "manual": 124.707
+          },
+          "overhead_vs_baseline": {
+            "manual": 123.50633,
+            "compiler": 124.86183
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.13508220831435214,
+            0.9877961094392873,
+            1.5153689177986207
+          ],
+          "manual_aa_percent_ci95": [
+            -0.4130393340534999,
+            0.0011780249725201752,
+            0.388379303662556
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "cycles_per_call": {
+          "medians": {
+            "baseline": 6.316672499999999,
+            "manual_repeat": 532.0925795,
+            "compiler": 537.325038,
+            "manual": 532.1755125
+          },
+          "overhead_vs_baseline": {
+            "manual": 525.862905,
+            "compiler": 530.998424
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.48036736880410214,
+            1.0123112374231802,
+            1.3744949561391495
+          ],
+          "manual_aa_percent_ci95": [
+            -0.36380604736145905,
+            0.02620548813916379,
+            0.3248146582383038
+          ],
+          "verdict": "higher"
+        },
+        "instructions_per_call": {
+          "medians": {
+            "baseline": 13.861639499999999,
+            "manual_repeat": 778.714679,
+            "compiler": 774.6992885,
+            "manual": 778.7146955000001
+          },
+          "overhead_vs_baseline": {
+            "manual": 764.8530545000001,
+            "compiler": 760.8376390000001
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.5156511021257693,
+            -0.5156440759560565,
+            -0.5156389224010516
+          ],
+          "manual_aa_percent_ci95": [
+            -6.03558665268622e-06,
+            -3.9167105170268e-06,
+            5.778753586760388e-06
+          ],
+          "verdict": "lower"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18352,
+              "cycles_per_call": 6.317028,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.369,
+              "cycles_per_call": 531.22091,
+              "instructions_per_call": 778.714707
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.811,
+              "cycles_per_call": 535.630389,
+              "instructions_per_call": 774.699262
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.567,
+              "cycles_per_call": 531.069398,
+              "instructions_per_call": 778.714713
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.628,
+              "cycles_per_call": 535.095952,
+              "instructions_per_call": 778.714755
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18795,
+              "cycles_per_call": 6.278515,
+              "instructions_per_call": 13.861637
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.073,
+              "cycles_per_call": 533.686688,
+              "instructions_per_call": 778.71471
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.166,
+              "cycles_per_call": 541.353343,
+              "instructions_per_call": 774.699336
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19371,
+              "cycles_per_call": 6.294023,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.463,
+              "cycles_per_call": 527.631988,
+              "instructions_per_call": 778.714707
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.957,
+              "cycles_per_call": 533.386346,
+              "instructions_per_call": 778.71468
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.358,
+              "cycles_per_call": 542.186089,
+              "instructions_per_call": 774.699424
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.501,
+              "cycles_per_call": 538.401141,
+              "instructions_per_call": 774.699318
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 123.836,
+              "cycles_per_call": 528.265546,
+              "instructions_per_call": 778.714552
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19123,
+              "cycles_per_call": 6.296888,
+              "instructions_per_call": 13.861649
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.519,
+              "cycles_per_call": 531.235949,
+              "instructions_per_call": 778.714699
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.204,
+              "cycles_per_call": 537.364994,
+              "instructions_per_call": 774.699247
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.235,
+              "cycles_per_call": 530.204452,
+              "instructions_per_call": 778.714629
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.983,
+              "cycles_per_call": 533.941538,
+              "instructions_per_call": 778.714747
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19371,
+              "cycles_per_call": 6.363171,
+              "instructions_per_call": 13.8616
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.376,
+              "cycles_per_call": 532.779943,
+              "instructions_per_call": 778.714778
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.896,
+              "cycles_per_call": 534.725306,
+              "instructions_per_call": 778.714683
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.32964,
+              "cycles_per_call": 6.250725,
+              "instructions_per_call": 13.861605
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.379,
+              "cycles_per_call": 535.053868,
+              "instructions_per_call": 774.699327
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.611,
+              "cycles_per_call": 539.807427,
+              "instructions_per_call": 774.699341
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.771,
+              "cycles_per_call": 535.299159,
+              "instructions_per_call": 778.714684
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34595,
+              "cycles_per_call": 6.332395,
+              "instructions_per_call": 13.861648
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 127.67,
+              "cycles_per_call": 542.974594,
+              "instructions_per_call": 778.714701
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.323,
+              "cycles_per_call": 534.876798,
+              "instructions_per_call": 774.699265
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.169,
+              "cycles_per_call": 529.82059,
+              "instructions_per_call": 778.71471
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.3281,
+              "cycles_per_call": 6.421892,
+              "instructions_per_call": 13.861646
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.226,
+              "cycles_per_call": 532.781038,
+              "instructions_per_call": 778.714619
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19493,
+              "cycles_per_call": 6.318914,
+              "instructions_per_call": 13.861681
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.595,
+              "cycles_per_call": 531.438904,
+              "instructions_per_call": 778.714645
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.744,
+              "cycles_per_call": 537.025086,
+              "instructions_per_call": 774.699259
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.163,
+              "cycles_per_call": 536.32571,
+              "instructions_per_call": 778.714692
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.696,
+              "cycles_per_call": 531.663116,
+              "instructions_per_call": 778.714702
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19885,
+              "cycles_per_call": 6.28566,
+              "instructions_per_call": 13.8616
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.262,
+              "cycles_per_call": 535.110992,
+              "instructions_per_call": 774.699297
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.739,
+              "cycles_per_call": 532.545502,
+              "instructions_per_call": 778.714602
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.35997,
+              "cycles_per_call": 6.277287,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.19,
+              "cycles_per_call": 532.751178,
+              "instructions_per_call": 778.71469
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.202,
+              "cycles_per_call": 534.289776,
+              "instructions_per_call": 778.714661
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.072,
+              "cycles_per_call": 537.129699,
+              "instructions_per_call": 774.699353
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.344,
+              "cycles_per_call": 533.198421,
+              "instructions_per_call": 778.714684
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 130.215,
+              "cycles_per_call": 554.052991,
+              "instructions_per_call": 778.714601
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 124.934,
+              "cycles_per_call": 533.122002,
+              "instructions_per_call": 774.699293
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18717,
+              "cycles_per_call": 6.34037,
+              "instructions_per_call": 13.861599
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.439,
+              "cycles_per_call": 539.010572,
+              "instructions_per_call": 774.699292
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.967,
+              "cycles_per_call": 535.650202,
+              "instructions_per_call": 778.714678
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.501,
+              "cycles_per_call": 531.041302,
+              "instructions_per_call": 778.714617
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20554,
+              "cycles_per_call": 6.330855,
+              "instructions_per_call": 13.861673
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.293,
+              "cycles_per_call": 530.158657,
+              "instructions_per_call": 778.714684
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.046,
+              "cycles_per_call": 537.445661,
+              "instructions_per_call": 774.699255
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.911,
+              "cycles_per_call": 532.045253,
+              "instructions_per_call": 778.714652
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19068,
+              "cycles_per_call": 6.306637,
+              "instructions_per_call": 13.861666
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20249,
+              "cycles_per_call": 6.339555,
+              "instructions_per_call": 13.861617
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.675,
+              "cycles_per_call": 531.805523,
+              "instructions_per_call": 778.714631
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.951,
+              "cycles_per_call": 531.888353,
+              "instructions_per_call": 778.714659
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.559,
+              "cycles_per_call": 538.286627,
+              "instructions_per_call": 774.69923
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.467,
+              "cycles_per_call": 531.09364,
+              "instructions_per_call": 778.714686
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.44,
+              "cycles_per_call": 535.023751,
+              "instructions_per_call": 778.714757
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19066,
+              "cycles_per_call": 6.290057,
+              "instructions_per_call": 13.861668
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.059,
+              "cycles_per_call": 537.285082,
+              "instructions_per_call": 774.699416
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.402,
+              "cycles_per_call": 541.229769,
+              "instructions_per_call": 774.699347
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18784,
+              "cycles_per_call": 6.250366,
+              "instructions_per_call": 13.861602
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.848,
+              "cycles_per_call": 528.979504,
+              "instructions_per_call": 778.714736
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.329,
+              "cycles_per_call": 530.492834,
+              "instructions_per_call": 778.714583
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.678,
+              "cycles_per_call": 530.891914,
+              "instructions_per_call": 778.714744
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18899,
+              "cycles_per_call": 6.260229,
+              "instructions_per_call": 13.861665
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.449,
+              "cycles_per_call": 530.76516,
+              "instructions_per_call": 778.714674
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.634,
+              "cycles_per_call": 544.763439,
+              "instructions_per_call": 774.699211
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.286,
+              "cycles_per_call": 534.221723,
+              "instructions_per_call": 778.714712
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.29451,
+              "cycles_per_call": 6.318768,
+              "instructions_per_call": 13.861685
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.008,
+              "cycles_per_call": 532.139906,
+              "instructions_per_call": 778.714675
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.176,
+              "cycles_per_call": 533.9115,
+              "instructions_per_call": 774.699186
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.045,
+              "cycles_per_call": 529.990649,
+              "instructions_per_call": 778.714638
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.167,
+              "cycles_per_call": 533.995157,
+              "instructions_per_call": 774.699264
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.31,
+              "cycles_per_call": 530.06158,
+              "instructions_per_call": 778.714683
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18951,
+              "cycles_per_call": 6.316317,
+              "instructions_per_call": 13.861715
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.109,
+              "cycles_per_call": 532.766413,
+              "instructions_per_call": 778.71473
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20957,
+              "cycles_per_call": 6.305425,
+              "instructions_per_call": 13.861636
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.278,
+              "cycles_per_call": 535.325649,
+              "instructions_per_call": 774.699234
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.092,
+              "cycles_per_call": 534.162447,
+              "instructions_per_call": 778.714667
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 123.917,
+              "cycles_per_call": 528.974378,
+              "instructions_per_call": 778.714743
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.257,
+              "cycles_per_call": 538.584455,
+              "instructions_per_call": 774.699307
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.2157,
+              "cycles_per_call": 6.348144,
+              "instructions_per_call": 13.861676
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.955,
+              "cycles_per_call": 535.73512,
+              "instructions_per_call": 778.714663
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.37685,
+              "cycles_per_call": 6.503966,
+              "instructions_per_call": 13.861631
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.492,
+              "cycles_per_call": 530.13956,
+              "instructions_per_call": 778.714773
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.707,
+              "cycles_per_call": 536.951378,
+              "instructions_per_call": 774.699285
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.483,
+              "cycles_per_call": 531.861531,
+              "instructions_per_call": 778.714735
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 127.349,
+              "cycles_per_call": 542.148995,
+              "instructions_per_call": 774.699224
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.448,
+              "cycles_per_call": 533.364094,
+              "instructions_per_call": 778.714744
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.488,
+              "cycles_per_call": 533.925345,
+              "instructions_per_call": 778.714707
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34901,
+              "cycles_per_call": 6.337779,
+              "instructions_per_call": 13.861642
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_manual_begin_end": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": true,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 1.2720150000000001,
+            "manual_repeat": 126.092,
+            "compiler": 125.91550000000001,
+            "manual": 125.481
+          },
+          "overhead_vs_baseline": {
+            "manual": 124.2322,
+            "compiler": 124.624615
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.20392719161986816,
+            0.2804906999151813,
+            0.9418888906641776
+          ],
+          "manual_aa_percent_ci95": [
+            -0.42516604351050535,
+            0.6994921162674639,
+            1.3840248114696863
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "cycles_per_call": {
+          "medians": {
+            "baseline": 6.285491,
+            "manual_repeat": 538.040868,
+            "compiler": 537.3872285,
+            "manual": 535.637029
+          },
+          "overhead_vs_baseline": {
+            "manual": 529.360885,
+            "compiler": 531.0706700000001
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.1592956574340887,
+            0.3016929357635756,
+            0.8260826166419877
+          ],
+          "manual_aa_percent_ci95": [
+            -0.2806049870391125,
+            0.6641646310778127,
+            1.1596921278700156
+          ],
+          "verdict": "INCONCLUSIVE"
+        },
+        "instructions_per_call": {
+          "medians": {
+            "baseline": 13.861628,
+            "manual_repeat": 776.7065005,
+            "compiler": 774.699294,
+            "manual": 776.706494
+          },
+          "overhead_vs_baseline": {
+            "manual": 762.8448685,
+            "compiler": 760.837672
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.2584310658260702,
+            -0.25842343222521325,
+            -0.25841305830105465
+          ],
+          "manual_aa_percent_ci95": [
+            -4.6349553861624315e-06,
+            -3.862463404669114e-07,
+            5.149950577099105e-06
+          ],
+          "verdict": "lower"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.1816,
+              "cycles_per_call": 6.37012,
+              "instructions_per_call": 13.861634
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.235,
+              "cycles_per_call": 539.06181,
+              "instructions_per_call": 776.706455
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.347,
+              "cycles_per_call": 536.625353,
+              "instructions_per_call": 774.699393
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.774,
+              "cycles_per_call": 541.249282,
+              "instructions_per_call": 776.706496
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.592,
+              "cycles_per_call": 536.667085,
+              "instructions_per_call": 776.706523
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21726,
+              "cycles_per_call": 6.34406,
+              "instructions_per_call": 13.861649
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 127.647,
+              "cycles_per_call": 545.416945,
+              "instructions_per_call": 776.706437
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.902,
+              "cycles_per_call": 538.339833,
+              "instructions_per_call": 774.699299
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.3343,
+              "cycles_per_call": 6.272075,
+              "instructions_per_call": 13.861633
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.664,
+              "cycles_per_call": 540.603518,
+              "instructions_per_call": 776.706435
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.144,
+              "cycles_per_call": 535.407175,
+              "instructions_per_call": 776.706515
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.929,
+              "cycles_per_call": 538.316223,
+              "instructions_per_call": 774.699254
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.527,
+              "cycles_per_call": 539.834848,
+              "instructions_per_call": 774.699336
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.707,
+              "cycles_per_call": 535.460955,
+              "instructions_per_call": 776.706562
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20076,
+              "cycles_per_call": 6.293439,
+              "instructions_per_call": 13.86166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.678,
+              "cycles_per_call": 532.788948,
+              "instructions_per_call": 776.706427
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.938,
+              "cycles_per_call": 538.49524,
+              "instructions_per_call": 774.699293
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 127.581,
+              "cycles_per_call": 544.375126,
+              "instructions_per_call": 776.706504
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.208,
+              "cycles_per_call": 539.383571,
+              "instructions_per_call": 776.706385
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18403,
+              "cycles_per_call": 6.303423,
+              "instructions_per_call": 13.86165
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 127.691,
+              "cycles_per_call": 544.812027,
+              "instructions_per_call": 776.706499
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.174,
+              "cycles_per_call": 534.59847,
+              "instructions_per_call": 776.706492
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.37763,
+              "cycles_per_call": 6.400067,
+              "instructions_per_call": 13.861582
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.353,
+              "cycles_per_call": 538.110216,
+              "instructions_per_call": 774.699381
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.547,
+              "cycles_per_call": 540.555433,
+              "instructions_per_call": 774.699317
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.711,
+              "cycles_per_call": 540.751986,
+              "instructions_per_call": 776.706474
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.19464,
+              "cycles_per_call": 6.263131,
+              "instructions_per_call": 13.861619
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.279,
+              "cycles_per_call": 534.955397,
+              "instructions_per_call": 776.706576
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.302,
+              "cycles_per_call": 536.320389,
+              "instructions_per_call": 774.699294
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.458,
+              "cycles_per_call": 536.063928,
+              "instructions_per_call": 776.70649
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20587,
+              "cycles_per_call": 6.298173,
+              "instructions_per_call": 13.861649
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.357,
+              "cycles_per_call": 536.240406,
+              "instructions_per_call": 776.706523
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20476,
+              "cycles_per_call": 6.257365,
+              "instructions_per_call": 13.861584
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.627,
+              "cycles_per_call": 539.517198,
+              "instructions_per_call": 776.70647
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 124.725,
+              "cycles_per_call": 532.997614,
+              "instructions_per_call": 774.699293
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.446,
+              "cycles_per_call": 535.849892,
+              "instructions_per_call": 776.706506
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.508,
+              "cycles_per_call": 539.741694,
+              "instructions_per_call": 776.706393
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.27475,
+              "cycles_per_call": 6.262836,
+              "instructions_per_call": 13.861649
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.173,
+              "cycles_per_call": 535.154617,
+              "instructions_per_call": 774.699294
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.781,
+              "cycles_per_call": 533.554109,
+              "instructions_per_call": 776.706402
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.1934,
+              "cycles_per_call": 6.32992,
+              "instructions_per_call": 13.861587
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.818,
+              "cycles_per_call": 540.620688,
+              "instructions_per_call": 776.706492
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.406,
+              "cycles_per_call": 535.548738,
+              "instructions_per_call": 776.70658
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.537,
+              "cycles_per_call": 536.72623,
+              "instructions_per_call": 774.699261
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.612,
+              "cycles_per_call": 532.77226,
+              "instructions_per_call": 776.706491
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.456,
+              "cycles_per_call": 539.361085,
+              "instructions_per_call": 776.706511
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.019,
+              "cycles_per_call": 537.215739,
+              "instructions_per_call": 774.699289
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.36447,
+              "cycles_per_call": 6.902476,
+              "instructions_per_call": 13.861628
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.339,
+              "cycles_per_call": 537.142561,
+              "instructions_per_call": 774.699301
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.942,
+              "cycles_per_call": 533.731166,
+              "instructions_per_call": 776.70652
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.579,
+              "cycles_per_call": 535.517721,
+              "instructions_per_call": 776.70648
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.20804,
+              "cycles_per_call": 6.27637,
+              "instructions_per_call": 13.861637
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.787,
+              "cycles_per_call": 536.836235,
+              "instructions_per_call": 776.706365
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.618,
+              "cycles_per_call": 539.95936,
+              "instructions_per_call": 774.69931
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 128.38,
+              "cycles_per_call": 543.902828,
+              "instructions_per_call": 776.706525
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.32998,
+              "cycles_per_call": 6.287413,
+              "instructions_per_call": 13.861581
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.3761,
+              "cycles_per_call": 6.261158,
+              "instructions_per_call": 13.861659
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.315,
+              "cycles_per_call": 533.695698,
+              "instructions_per_call": 776.706498
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.949,
+              "cycles_per_call": 537.714692,
+              "instructions_per_call": 776.706569
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.727,
+              "cycles_per_call": 542.045301,
+              "instructions_per_call": 774.699217
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.809,
+              "cycles_per_call": 537.386993,
+              "instructions_per_call": 776.706514
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.646,
+              "cycles_per_call": 536.919416,
+              "instructions_per_call": 776.706517
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.27844,
+              "cycles_per_call": 6.258729,
+              "instructions_per_call": 13.861613
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.812,
+              "cycles_per_call": 540.606494,
+              "instructions_per_call": 774.699234
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 129.281,
+              "cycles_per_call": 551.956924,
+              "instructions_per_call": 774.699379
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.21107,
+              "cycles_per_call": 6.325964,
+              "instructions_per_call": 13.861628
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.62,
+              "cycles_per_call": 536.162729,
+              "instructions_per_call": 776.706537
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.963,
+              "cycles_per_call": 533.797548,
+              "instructions_per_call": 776.706482
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 128.776,
+              "cycles_per_call": 547.727673,
+              "instructions_per_call": 776.706502
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.26928,
+              "cycles_per_call": 6.351378,
+              "instructions_per_call": 13.861645
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.535,
+              "cycles_per_call": 535.204797,
+              "instructions_per_call": 776.706561
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.279,
+              "cycles_per_call": 534.352239,
+              "instructions_per_call": 774.699223
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.957,
+              "cycles_per_call": 534.171657,
+              "instructions_per_call": 776.706418
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.30652,
+              "cycles_per_call": 6.227162,
+              "instructions_per_call": 13.861615
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.768,
+              "cycles_per_call": 540.682945,
+              "instructions_per_call": 776.706457
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 126.755,
+              "cycles_per_call": 542.007578,
+              "instructions_per_call": 774.699301
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.779,
+              "cycles_per_call": 533.154422,
+              "instructions_per_call": 776.706558
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.652,
+              "cycles_per_call": 537.558718,
+              "instructions_per_call": 774.699251
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 126.354,
+              "cycles_per_call": 538.367044,
+              "instructions_per_call": 776.706522
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.37294,
+              "cycles_per_call": 6.283569,
+              "instructions_per_call": 13.861581
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.813,
+              "cycles_per_call": 533.054142,
+              "instructions_per_call": 776.706548
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.18337,
+              "cycles_per_call": 6.251765,
+              "instructions_per_call": 13.861582
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 124.833,
+              "cycles_per_call": 533.098057,
+              "instructions_per_call": 774.699383
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.529,
+              "cycles_per_call": 536.486684,
+              "instructions_per_call": 776.706481
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 125.516,
+              "cycles_per_call": 535.756337,
+              "instructions_per_call": 776.706484
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.566,
+              "cycles_per_call": 537.075078,
+              "instructions_per_call": 774.699375
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.29284,
+              "cycles_per_call": 6.275918,
+              "instructions_per_call": 13.861649
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 124.864,
+              "cycles_per_call": 534.252978,
+              "instructions_per_call": 776.70649
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.44557,
+              "cycles_per_call": 6.334661,
+              "instructions_per_call": 13.861599
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 124.918,
+              "cycles_per_call": 533.566287,
+              "instructions_per_call": 776.706544
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.009,
+              "cycles_per_call": 534.890144,
+              "instructions_per_call": 774.699293
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.213,
+              "cycles_per_call": 535.247215,
+              "instructions_per_call": 776.706514
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 125.751,
+              "cycles_per_call": 537.101874,
+              "instructions_per_call": 774.699179
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 126.987,
+              "cycles_per_call": 540.529782,
+              "instructions_per_call": 776.706439
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 125.103,
+              "cycles_per_call": 535.270204,
+              "instructions_per_call": 776.70643
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 1.34582,
+              "cycles_per_call": 6.279953,
+              "instructions_per_call": 13.861619
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    }
+  }
+}

@@ -184,8 +184,26 @@ How it relates to the tools a C++ project usually has already:
 
 ![Median empty begin/end pair cost of 47.7 ns when measured and 4.0 ns when sampled out](docs/benchmarks/instrument-overhead.png)
 
-Across 11 Release runs on an Apple M4 using the portable backend, the median cost of an empty
+In 11 historical Apple M4 Release runs with the portable clock and counters disabled, the median cost of an empty
 begin/end pair was **47.7 ns** when measured and **4.0 ns** when sampled out.
+
+### Compiler-assisted function instrumentation
+
+With the optional Clang/LLVM pass, `CYCLEMETER_FUNCTION("label")` measures a selected C++
+function using Cyclemeter’s existing runtime. See the [build and usage guide](docs/compiler-instrumentation.md).
+
+In 24 Release rounds per build with every invocation measured, the median added wall time was:
+
+| Host and build | Manual scope | Compiler-inserted scope | Paired wall-time result |
+|---|---:|---:|---|
+| Apple M4, Release | 27.95 ns | 26.81 ns | Compiler scope lower |
+| Apple M4, Release + LTO | 18.01 ns | 18.20 ns | Compiler scope higher |
+| Apple M4, Release + LTO repeat | 17.84 ns | 17.97 ns | INCONCLUSIVE |
+| Ryzen 5 3600XT, Release | 123.51 ns | 124.86 ns | INCONCLUSIVE |
+
+The compiler scope retired about 4 fewer instructions per call than the manual scope on
+the Ryzen, compared with about 15 extra before the optimization. The benchmark also
+covers explicit `CYCLEMETER_BEGIN/END` markers. [Method, intervals, and raw results](docs/benchmarks/compiler-instrumentation/README.md).
 
 ### Cycle-count agreement and repeatability on Linux
 

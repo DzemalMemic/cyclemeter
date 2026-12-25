@@ -1,0 +1,7209 @@
+{
+  "host": "Apple M4",
+  "toolchain": "Clang 21.1.8 on macOS arm64",
+  "reference_clock": "std::chrono::steady_clock",
+  "optimized_clock": "mach_continuous_time",
+  "optimized_clock_ns_per_tick": 41.666666666666664,
+  "series": {
+    "original_workload_before": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.6794375,
+            "manual_repeat": 46.275,
+            "compiler": 46.60855,
+            "manual": 46.22015
+          },
+          "overhead_vs_baseline": {
+            "manual": 45.53929599999999,
+            "compiler": 45.921571
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.21128217251262793,
+            0.7206753077167893,
+            1.4250711436827768
+          ],
+          "manual_aa_percent_ci95": [
+            -1.1565828625641483,
+            0.21283725146906685,
+            1.2583739143312567
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.757292
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.0972
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 44.6865
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 44.7815
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.1486
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.2732
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 45.478
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687667
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.623
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 44.9075
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 45.6272
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 45.3794
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.1944
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.4106
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.005
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.128
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.0539
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.68
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.1952
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 44.9833
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.747959
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.6033
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.5323
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.1603
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.2576
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 45.8679
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 44.8524
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.2141
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.4942
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.219
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.9164
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.1779
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.155
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.5065
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.8432
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.5419
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.0579
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 45.8141
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.3548
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.3365
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.7081
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.8416
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.378
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679334
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.1827
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.5792
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.7917
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682042
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.962
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 45.5384
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.7138
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.9989
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 48.1035
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.76225
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 49.3693
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 52.009
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.697666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.8098
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.2234
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.4847
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.3774
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.4775
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.2623
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.2547
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.6878
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.8437
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.9767
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.0213
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.9789
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.9588
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.0765
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.3435
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.6379
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.691916
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.4887
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.3436
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.8558
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.5806
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.0139
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.6904
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.586
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.690625
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "original_workload_after": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.6819580000000001,
+            "manual_repeat": 26.592,
+            "compiler": 27.2348,
+            "manual": 26.73455
+          },
+          "overhead_vs_baseline": {
+            "manual": 26.0538625,
+            "compiler": 26.5478005
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.37244288842827045,
+            2.310361929492666,
+            3.4170698048255232
+          ],
+          "manual_aa_percent_ci95": [
+            -1.8060800816884215,
+            -0.2745565541584505,
+            1.429490596907912
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.685708
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.1262
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4026
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.4751
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.743
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679416
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.2318
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2119
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.5561
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.1255
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 26.993
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.0709
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.4198
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.2462
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 26.8603
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.684
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.8934
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682334
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 29.5719
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.5674
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687958
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2577
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4251
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.8906
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682041
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 25.9106
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.1737
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.7218
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.684084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.1605
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679416
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.577
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.1559
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.325
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 25.9683
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.681916
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 29.4322
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.3132
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.701083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.2676
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.5137
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2642
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.3764
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.2945
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2777
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.1157
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.3148
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.4975
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679292
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.8313
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.34
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.53
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.688875
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.5645
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 25.9861
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.1658
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.22
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.8851
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4273
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.546
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.6604
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.5944
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.5873
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.1985
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 26.9622
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.3587
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687167
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.0101
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.0959
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.3062
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2045
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.2925
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687709
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.1283
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.69525
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.129
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.2063
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.6378
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2657
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.1567
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.292
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 28.1796
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.5996
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.3411
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.4377
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.654
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682042
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_workload_before": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.6794165,
+            "manual_repeat": 46.823499999999996,
+            "compiler": 46.9279,
+            "manual": 46.845749999999995
+          },
+          "overhead_vs_baseline": {
+            "manual": 46.173666499999996,
+            "compiler": 46.249504
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.2969784834298883,
+            0.1735493061858162,
+            0.5971632603229304
+          ],
+          "manual_aa_percent_ci95": [
+            -0.8459608887068648,
+            0.06131973026344273,
+            0.35871581023354526
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.7636
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 48.0491
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.97
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.2958
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.686041
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.1788
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.245
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67475
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.9445
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.0877
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.5371
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.6219
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.7649
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.3486
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.1526
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.5748
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.0363
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.680208
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.8665
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.8058
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672208
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.8282
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.4945
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.5149
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.9402
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.0061
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.5488
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.0764
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.76325
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.9122
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.6204
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.6743
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.9072
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.8896
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.6955
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.692875
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.5397
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.9333
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.1377
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.8816
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.485
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.9848
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672084
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 44.7803
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.3917
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.4722
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.3568
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.0113
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.704
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678625
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.6915
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.482
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.4247
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.809
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.6874
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.8005
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.684667
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.9662
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.8336
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.680583
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.9731
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.735
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 47.0391
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678167
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.0182
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.3168
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.1933
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674709
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.7861
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.0737
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.7501
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.4182
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.9178
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.7479
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679459
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.8506
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.8505
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.9348
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 46.6669
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.9502
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 46.8099
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.249
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.8465
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 47.2308
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 47.1707
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 46.283
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.693833
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_workload_after": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.679417,
+            "manual_repeat": 28.6265,
+            "compiler": 27.49315,
+            "manual": 28.649
+          },
+          "overhead_vs_baseline": {
+            "manual": 27.953287500000002,
+            "compiler": 26.806503999999997
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -4.298395617840056,
+            -3.9004643012228666,
+            -3.5929394561849404
+          ],
+          "manual_aa_percent_ci95": [
+            -0.652028669672633,
+            -0.16883823787685603,
+            0.5424310965904233
+          ],
+          "verdict": "lower"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.681958
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6264
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.5345
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.7712
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5877
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.4013
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7543
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.72975
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 29.4359
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.7422
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6392
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4866
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.5954
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5114
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.3951
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6509
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.476
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.7112
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.4974
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679333
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4109
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.617
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.7243
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.7441
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4852
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.3828
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6901
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679416
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.53
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2181
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 30.2385
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6266
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.701959
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4997
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6096
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.688542
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6488
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.8042
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.3111
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5665
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6942
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.737
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4007
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.5325
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6094
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6898
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.5767
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.546
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.767458
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.681916
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5965
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6645
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4513
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.7067
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.4553
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7795
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.9994
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.7066
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.622
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.8837
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.69975
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6492
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4273
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5576
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.69325
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.8377
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.5661
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.5361
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 29.6483
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.8228
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.733292
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.723
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679416
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.691
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.6002
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.6365
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.2427
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.7939
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.9163
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.3352
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.5783
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.4075
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.7134
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 28.2307
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_manual_begin_end": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.679458,
+            "manual_repeat": 26.932949999999998,
+            "compiler": 27.7464,
+            "manual": 26.975
+          },
+          "overhead_vs_baseline": {
+            "manual": 26.2929795,
+            "compiler": 27.0660125
+          },
+          "compiler_vs_manual_percent_ci95": [
+            2.11209139112436,
+            2.6287176791752076,
+            3.199296333704793
+          ],
+          "manual_aa_percent_ci95": [
+            -0.8949867368092557,
+            -0.23030024135708427,
+            0.5820465338550296
+          ],
+          "verdict": "higher"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.709625
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.6999
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6359
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.1043
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.8631
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.8206
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6893
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.681958
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.968
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.0607
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.9739
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.838
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.9407
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.6795
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.7848
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.511
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.7453
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.7776
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.8437
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.9612
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679416
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.613
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7318
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.8556
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.0362
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7783
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.0012
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.1242
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.0078
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.722
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.7654
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.4962
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.8317
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.557
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.69025
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.9166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.6757
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.8218
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.9188
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.8374
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.5854
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682792
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.662
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.041
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.982
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682083
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.9462
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7712
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.6488
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.6006
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.7578
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6644
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.8166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 30.2589
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679375
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 30.0203
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 28.0953
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679334
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.263
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.6156
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 29.5898
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.682
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.0358
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7616
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 28.2883
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.9583
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.7969
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.4322
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.8705
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.827
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.8309
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.6795
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6893
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.5775
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.1011
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6735
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.684792
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 27.7323
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679417
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 26.5878
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.761
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.9428
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 27.6582
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 27.0865
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 26.9252
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679291
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_lto_first": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.6829164999999999,
+            "manual_repeat": 18.70375,
+            "compiler": 18.877499999999998,
+            "manual": 18.6928
+          },
+          "overhead_vs_baseline": {
+            "manual": 18.005874499999997,
+            "compiler": 18.197745499999996
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.7261123423116134,
+            0.9469792547289302,
+            1.2422860209283515
+          ],
+          "manual_aa_percent_ci95": [
+            -0.22055063075349102,
+            0.10396415120412783,
+            0.29574861367835936
+          ],
+          "verdict": "higher"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.741834
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6564
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9446
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6077
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7712
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.681333
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7298
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9075
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.691583
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7036
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7911
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9105
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8867
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7197
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.706375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6645
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9678
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6715
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6171
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.709958
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6749
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7093
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8755
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8873
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6683
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7263
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8795
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.712
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678167
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7203
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.699875
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7168
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8665
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7327
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7053
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.709042
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.85
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7107
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67475
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5838
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.645
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 19.1721
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.635
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6372
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8665
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.684542
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7226
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.8078
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7073
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.685833
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7131
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9589
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6545
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.695125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5599
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6538
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8957
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6848
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7267
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674709
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8727
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8816
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678541
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7985
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7271
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7974
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674708
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6629
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7909
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6638
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7022
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8736
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.8311
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8367
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.7623
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.6845
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6304
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.684583
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9034
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 20.9316
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7008
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7771
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.680833
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6538
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6426
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8321
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5746
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8212
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6618
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6984
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.685625
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_lto_repeat": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.672166,
+            "manual_repeat": 18.4655,
+            "compiler": 18.646900000000002,
+            "manual": 18.512099999999997
+          },
+          "overhead_vs_baseline": {
+            "manual": 17.839954,
+            "compiler": 17.972763
+          },
+          "compiler_vs_manual_percent_ci95": [
+            0.4071030610708348,
+            0.6874815427755698,
+            1.0521232378699175
+          ],
+          "manual_aa_percent_ci95": [
+            -0.45828278743766937,
+            0.003704427689260603,
+            0.46918884986497655
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.679458
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 20.6802
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6874
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.6468
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4201
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674667
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6531
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7796
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4954
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5075
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9115
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6705
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4248
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.675708
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5948
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6895
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5144
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67225
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4609
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5577
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.686
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6233
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.3949
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.69075
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4294
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5889
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5654
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4787
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.772
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.8342
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4391
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.2979
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672166
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.4464
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.657
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4442
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4335
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5996
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5508
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6428
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7834
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674625
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.7204
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.2143
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.3965
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5369
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6229
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.3746
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672166
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672167
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.3675
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.3882
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.533
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4477
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4644
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678208
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5619
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5398
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.4515
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5958
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4462
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5098
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.3682
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5475
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.675125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4625
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.4973
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5599
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.773
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5475
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672166
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5487
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67475
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.6755
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6512
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.3823
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5289
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.731791
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4374
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 20.5626
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.9011
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5583
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5214
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5857
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6111
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_sample_one_in_two": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.6747289999999999,
+            "manual_repeat": 12.74595,
+            "compiler": 13.1829,
+            "manual": 12.82575
+          },
+          "overhead_vs_baseline": {
+            "manual": 12.1479585,
+            "compiler": 12.5076955
+          },
+          "compiler_vs_manual_percent_ci95": [
+            2.5738413044324338,
+            2.9130219440893224,
+            3.5075551537916194
+          ],
+          "manual_aa_percent_ci95": [
+            -1.2024749970813597,
+            -0.47974159277843764,
+            0.7218242467326386
+          ],
+          "verdict": "higher"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687834
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.5832
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.0985
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 13.0558
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7762
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 13.0349
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.3223
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8009
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.8933
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1678
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.3118
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.391
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672042
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8625
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1585
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.6655
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.825
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.677541
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7229
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.6825
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.693125
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.25
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2278
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7491
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8128
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1193
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7945
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.677166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 13.194
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.8065
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1572
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7058
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7957
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67475
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2541
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8623
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8937
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7405
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1885
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.602
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.6887
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1392
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.70025
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.0475
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.6602
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7877
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672167
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8265
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1866
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7672
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678042
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7215
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.8153
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.151
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7338
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.6903
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672084
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1107
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1792
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.6935
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8485
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.694
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7048
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.67475
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8927
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.1369
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.7795
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.687375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.9027
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2785
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8334
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.179
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7127
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672167
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.9233
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.690292
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2658
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.7428
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.8323
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2824
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674625
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 12.8336
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674708
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.9628
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.2228
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 14.2265
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 13.246
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 12.6661
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 13.059
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    },
+    "controlled_manual_begin_end_lto": {
+      "iterations": 1000000,
+      "pairs": 24,
+      "perf": false,
+      "summary": {
+        "ns_per_call": {
+          "medians": {
+            "baseline": 0.674687,
+            "manual_repeat": 18.1343,
+            "compiler": 18.321350000000002,
+            "manual": 18.218249999999998
+          },
+          "overhead_vs_baseline": {
+            "manual": 17.539879499999998,
+            "compiler": 17.640829500000002
+          },
+          "compiler_vs_manual_percent_ci95": [
+            -0.5213787205114118,
+            0.8778243154552445,
+            2.050361489435293
+          ],
+          "manual_aa_percent_ci95": [
+            -1.2735833452789058,
+            -0.419846340701141,
+            0.4192301712458102
+          ],
+          "verdict": "INCONCLUSIVE"
+        }
+      },
+      "rounds": [
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.7045
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.4041
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5254
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.24
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7055
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.68425
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1575
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.181
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674666
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.0074
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 17.929
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.3122
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.4353
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.2515
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 17.8829
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1561
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.2169
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.1164
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674708
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "manual",
+            "baseline",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.5166
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 19.877
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.673666
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1819
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1397
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.0422
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672167
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.3906
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "baseline",
+            "manual"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1366
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 17.9782
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.678041
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.0463
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual_repeat",
+            "compiler",
+            "manual"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.700916
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.194
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1674
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.0337
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "compiler",
+            "manual"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.0847
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.74275
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5098
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.0092
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5409
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.0503
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.4769
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "compiler",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.2002
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.3954
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5046
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674625
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual_repeat",
+            "manual",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.5898
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.0688
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.2163
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672041
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 17.9964
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.3734
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 17.9485
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672041
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "manual_repeat",
+            "compiler"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.692458
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.1378
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 17.9068
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.844
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "manual_repeat",
+            "baseline",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.7994
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1219
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672209
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 20.2257
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "baseline",
+            "manual",
+            "manual_repeat"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.405
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672084
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.2202
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1444
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual_repeat",
+            "baseline",
+            "manual",
+            "compiler"
+          ],
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.215
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.674708
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.2925
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.2467
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "manual_repeat",
+            "compiler"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.1244
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.683791
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1242
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.3667
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "manual_repeat",
+            "baseline"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.3792
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1867
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1787
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.675666
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "baseline",
+            "compiler",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.5953
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672083
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1091
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.0332
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "manual",
+            "compiler",
+            "baseline",
+            "manual_repeat"
+          ],
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.2401
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.145
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.672125
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.6383
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "baseline",
+            "manual",
+            "compiler",
+            "manual_repeat"
+          ],
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.686375
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 17.9402
+            },
+            "checksum": 16417692369130593681
+          },
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.3305
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 17.9285
+            },
+            "checksum": 16417692369130593681
+          }
+        },
+        {
+          "order": [
+            "compiler",
+            "manual",
+            "manual_repeat",
+            "baseline"
+          ],
+          "compiler": {
+            "metrics": {
+              "ns_per_call": 18.1243
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual": {
+            "metrics": {
+              "ns_per_call": 18.381
+            },
+            "checksum": 16417692369130593681
+          },
+          "manual_repeat": {
+            "metrics": {
+              "ns_per_call": 18.1562
+            },
+            "checksum": 16417692369130593681
+          },
+          "baseline": {
+            "metrics": {
+              "ns_per_call": 0.720334
+            },
+            "checksum": 16417692369130593681
+          }
+        }
+      ]
+    }
+  }
+}

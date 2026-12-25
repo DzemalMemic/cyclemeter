@@ -14,6 +14,7 @@ option(CYCLEMETER_BUILD_BENCHMARKS "Build the benchmark of the instrument itself
 option(CYCLEMETER_BUILD_EXAMPLES "Build the usage example" ${CYCLEMETER_IS_TOP_LEVEL})
 option(CYCLEMETER_INSTALL "Generate install rules" ${CYCLEMETER_IS_TOP_LEVEL})
 option(CYCLEMETER_DISABLE "Compile the CYCLEMETER_* macros to nothing in every target that links the library" OFF)
+option(CYCLEMETER_BUILD_LLVM_PASS "Build opt-in Clang function instrumentation" OFF)
 option(CYCLEMETER_FORCE_PORTABLE "Use only std::chrono: no hardware counters, no TSC" OFF)
 
 if(CYCLEMETER_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -67,6 +68,10 @@ if(CYCLEMETER_FORCE_PORTABLE)
     target_compile_definitions(cyclemeter PRIVATE CYCLEMETER_FORCE_PORTABLE)
 endif()
 cyclemeter_enable_warnings(cyclemeter)
+
+if(CYCLEMETER_BUILD_LLVM_PASS)
+    add_subdirectory(compiler)
+endif()
 
 if(CYCLEMETER_BUILD_TESTS)
     enable_testing()

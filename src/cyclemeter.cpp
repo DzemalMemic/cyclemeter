@@ -8,6 +8,47 @@
 
 #include <stdexcept>
 
+#if defined(CYCLEMETER_BUILD_COMPILER_HOOKS)
+#include "../compiler/instrumentation_abi.h"
+
+#include <new>
+#include <type_traits>
+
+namespace
+{
+struct Invocation
+{
+    cyclemeter::detail::ThreadContext* thread;
+    cyclemeter::Measurement measurement;
+};
+
+static_assert(sizeof(Invocation) <= cyclemeter::compiler_detail::state_size);
+static_assert(alignof(Invocation) <= cyclemeter::compiler_detail::state_alignment);
+static_assert(std::is_trivially_destructible_v<Invocation>);
+}  // namespace
+
+extern "C" void cyclemeter_compiler_enter_v2(void* storage, void* region) noexcept
+{
+    auto* thread = region != nullptr ? cyclemeter::detail::ThreadContext::current() : nullptr;
+    ::new (storage) Invocation{thread, thread != nullptr ? thread->begin() : cyclemeter::Measurement{}};
+}
+
+extern "C" void cyclemeter_compiler_leave_v2(void* storage, void* region) noexcept
+{
+    const auto& invocation = *static_cast<const Invocation*>(storage);
+    if (invocation.thread == nullptr)
+        return;
+
+    // An invocation and all of its ordinary and unwind exits use the same thread context.
+    auto& measured_region = *static_cast<cyclemeter::Region*>(region);
+    if (invocation.measurement.is_skipped)
+        invocation.thread->end_skipped(measured_region);
+    else
+        invocation.thread->end(measured_region, invocation.measurement,
+                               cyclemeter::detail::timestamp_after_block(), 1);
+}
+#endif
+
 namespace cyclemeter
 {
 Region& region(std::string_view name) { return detail::Registry::instance().region(name); }
