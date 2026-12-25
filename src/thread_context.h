@@ -52,21 +52,28 @@ public:
             skipped.is_skipped = true;
             return skipped;
         }
-        m_executions_to_skip = executions_to_skip_next();
+        m_executions_to_skip = executions_to_skip_next(m_measure_one_in);
 
-        Measurement measurement;
-        measurement.is_skipped = false;
-        measurement.instrument_ticks = m_instrument_ticks;
-        measurement.completed_measurements = m_completed_measurements;
-        measurement.skipped_measurements = m_skipped_measurements;
-        measurement.disturbances = m_disturbances;
+        return start_measurement();
+    }
 
-        // Only a measurement inside another one has to time the instrument, for the benefit of the outer one.
-        measurement.is_enclosed = m_open_measurements++ > 0;
-        measurement.entry_timestamp = measurement.is_enclosed ? approximate_timestamp() : 0;
-
-        capture_before_block(m_counters, measurement);
-        return measurement;
+    Measurement begin_sampled(const Region& region, std::uint32_t interval) noexcept
+    {
+        auto& samples = samples_for(region);
+        if (samples.sampling_interval != interval)
+        {
+            samples.sampling_interval = interval;
+            samples.executions_to_skip = executions_to_skip_next(interval);
+        }
+        if (samples.executions_to_skip != 0)
+        {
+            --samples.executions_to_skip;
+            Measurement skipped{};
+            skipped.is_skipped = true;
+            return skipped;
+        }
+        samples.executions_to_skip = executions_to_skip_next(interval);
+        return start_measurement();
     }
 
     /// `timestamp` is the reading taken right after the block.
@@ -78,7 +85,12 @@ public:
         sample.instrument_disturbed = begin.disturbances != m_disturbances;
         if (sample.instrument_disturbed && begin.disturbances < m_disturbance_that_reopened_counters)
             sample.counted_slots = kNoSlots;
-        leave_out_enclosed_measurements(sample, begin);
+        // Nested pairs always take the calibrated path. An outermost leaf has no parent
+        // charging for its instructions and no children whose costs need subtracting.
+        if (begin.is_enclosed || begin.completed_measurements != m_completed_measurements ||
+            begin.skipped_measurements != m_skipped_measurements ||
+            begin.instrument_ticks != m_instrument_ticks)
+            leave_out_enclosed_measurements(sample, begin);
         record(region, sample);
 
         if (m_open_measurements > 0)
@@ -122,6 +134,23 @@ public:
 private:
     friend class Registry;
 
+    CYCLEMETER_ALWAYS_INLINE Measurement start_measurement() noexcept
+    {
+        Measurement measurement;
+        measurement.is_skipped = false;
+        measurement.instrument_ticks = m_instrument_ticks;
+        measurement.completed_measurements = m_completed_measurements;
+        measurement.skipped_measurements = m_skipped_measurements;
+        measurement.disturbances = m_disturbances;
+
+        // Only a measurement inside another one has to time the instrument, for the benefit of the outer one.
+        measurement.is_enclosed = m_open_measurements++ > 0;
+        measurement.entry_timestamp = measurement.is_enclosed ? approximate_timestamp() : 0;
+
+        capture_before_block(m_counters, measurement);
+        return measurement;
+    }
+
     explicit ThreadContext(const CountingChoice& counting);
 
     static ThreadContext* create_for_calling_thread();
@@ -137,16 +166,15 @@ private:
         if (measure_one_in != m_measure_one_in)
         {
             m_measure_one_in = measure_one_in;
-            m_executions_to_skip = executions_to_skip_next();
+            m_executions_to_skip = executions_to_skip_next(m_measure_one_in);
         }
     }
 
     /// How many of the next executions to leave unmeasured: a random number that averages one less than
     /// the sampling interval, so that a regular pattern of calls cannot fall in step with the sampling.
     /// Without a branch, so that a measured begin/end pair costs the same whether or not sampling is on.
-    std::uint64_t executions_to_skip_next() noexcept
+    std::uint64_t executions_to_skip_next(std::uint64_t one_in) noexcept
     {
-        const std::uint64_t one_in = m_measure_one_in;
         m_random ^= m_random << 13;
         m_random ^= m_random >> 7;
         m_random ^= m_random << 17;
@@ -156,8 +184,8 @@ private:
 
     /// A block must not pay for the measurements made inside it. Takes out the time the instrument ran
     /// there, which was clocked for measured pairs, and what every measured or skipped begin/end pair adds
-    /// otherwise. Done for every sample, also when nothing was enclosed, so that every pair executes the
-    /// same instructions and a block around this one can subtract them as a constant.
+    /// otherwise. Keep this work constant for all nested pairs so a block around one can
+    /// subtract the same calibrated cost.
     void leave_out_enclosed_measurements(Sample& sample, const Measurement& begin) const noexcept
     {
         const std::uint32_t measured = m_completed_measurements - begin.completed_measurements;

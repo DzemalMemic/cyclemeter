@@ -53,6 +53,15 @@ namespace cyclemeter
 {
 Region& region(std::string_view name) { return detail::Registry::instance().region(name); }
 
+ScopedMeasurement::ScopedMeasurement(Region& region, std::uint32_t measure_one_in)
+    : m_region(region)
+{
+    if (measure_one_in == 0)
+        throw std::invalid_argument("cyclemeter: measure_one_in must be at least 1");
+    auto* thread = detail::ThreadContext::current();
+    m_begin = thread != nullptr ? thread->begin_sampled(region, measure_one_in) : Measurement{};
+}
+
 Measurement begin_measurement() noexcept
 {
     detail::ThreadContext* thread = detail::ThreadContext::current();

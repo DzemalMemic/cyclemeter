@@ -92,6 +92,10 @@ struct RegionSamples
     /// The smallest value seen for each quantity, as if a single sample had achieved them all.
     InstrumentCost smallest_values() const noexcept;
 
+    // Only the owner uses this countdown. Reports and merged samples never read it.
+    std::uint32_t sampling_interval = 0;
+    std::uint64_t executions_to_skip = 0;
+
     SingleWriterValue operations_per_sample{1};
     SingleWriterValue cpu_observations;
     SingleWriterValue cpu_migrations;

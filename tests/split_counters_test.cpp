@@ -44,6 +44,36 @@ TEST(SplitCountersTest, RejectsAmbiguousModesAndChecksTheSharedSlotBudget)
 }
 
 #ifdef CYCLEMETER_TEST_PERF_ATTRIBUTES
+TEST(SplitCountersTest, UserSpaceSnapshotsPreserveSelectedSlotsAndClearUnusedOnes)
+{
+    for (std::size_t size = 1; size <= 4; ++size)
+    {
+        SCOPED_TRACE(size);
+        auto events = Options{}.events;
+        events.erase(events.begin() + static_cast<std::ptrdiff_t>(size), events.end());
+        if (size > 1)
+            std::swap(events[0], events[1]);
+        detail::CounterGroup group({detail::EventList(events)});
+        if (group.access() != CounterAccess::user_space || group.counted_slots() != (1U << size) - 1)
+            GTEST_SKIP() << "full RDPMC group unavailable";
+        detail::CounterValues before{}, after{};
+        before.fill(99);
+        after.fill(99);
+        std::uint64_t gap = 0;
+        ASSERT_EQ(group.read(before, gap), detail::CounterRead::valid);
+        spin(1000);
+        ASSERT_EQ(group.read(after, gap), detail::CounterRead::valid);
+        // Branch misses may legitimately stay at zero.
+        for (std::size_t slot = 0; slot < size && slot < 3; ++slot)
+            EXPECT_GT(after[slot], before[slot]);
+        for (auto slot = size; slot < kMaxHardwareEvents; ++slot)
+        {
+            EXPECT_EQ(before[slot], 0U);
+            EXPECT_EQ(after[slot], 0U);
+        }
+    }
+}
+
 TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
 {
     cpu_set_t allowed;

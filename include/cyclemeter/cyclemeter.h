@@ -80,6 +80,10 @@ public:
         , m_begin(begin_measurement())
     {
     }
+    /// Overrides global sampling for this scope. The interval is tracked per thread and region.
+    /// Changing it discards the previous gap. Zero throws std::invalid_argument.
+    ScopedMeasurement(Region& region, std::uint32_t measure_one_in);
+
     ~ScopedMeasurement() { end_measurement(m_region, m_begin); }
 
     ScopedMeasurement(const ScopedMeasurement&) = delete;

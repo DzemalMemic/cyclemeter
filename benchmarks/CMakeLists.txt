@@ -28,3 +28,15 @@ if(CYCLEMETER_BUILD_LLVM_PASS AND NOT CYCLEMETER_DISABLE)
     target_compile_definitions(cyclemeter_compiler_compiler PRIVATE CYCLEMETER_BENCHMARK_COMPILER)
     cyclemeter_enable_compiler_instrumentation(cyclemeter_compiler_compiler)
 endif()
+
+add_executable(cyclemeter_sampling_overhead sampling_overhead.cpp)
+target_link_libraries(cyclemeter_sampling_overhead PRIVATE cyclemeter::cyclemeter)
+cyclemeter_enable_warnings(cyclemeter_sampling_overhead)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$"
+   AND NOT CYCLEMETER_FORCE_PORTABLE)
+    add_executable(cyclemeter_rdpmc_overhead rdpmc_overhead.cpp)
+    target_include_directories(cyclemeter_rdpmc_overhead PRIVATE ${PROJECT_SOURCE_DIR}/src)
+    target_link_libraries(cyclemeter_rdpmc_overhead PRIVATE cyclemeter::cyclemeter)
+    cyclemeter_enable_warnings(cyclemeter_rdpmc_overhead)
+endif()

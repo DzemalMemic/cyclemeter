@@ -199,6 +199,116 @@ TEST_F(SamplingTest, SkippedExecutionsOfFinishedThreadsAreKept)
     EXPECT_EQ(executions_of(region) + region.skipped_executions, 1'000U);
 }
 
+TEST_F(SamplingTest, ScopedIntervalOfZeroIsRejected)
+{
+    Region& rejected = region("sampling.per_scope_zero");
+
+    EXPECT_THROW({ const ScopedMeasurement bad(rejected, 0); }, std::invalid_argument);
+    const RegionReport report = measured("sampling.per_scope_zero");
+    EXPECT_EQ(report.latency_ns.samples, 0U);
+    EXPECT_EQ(report.skipped_executions, 0U);
+}
+
+TEST_F(SamplingTest, InterleavedScopedIntervalsDoNotInfluenceEachOtherOrGlobal)
+{
+    measure_one_execution_in(1'000'000);
+    Region& one_in_two = region("sampling.interleaved.half");
+    Region& one_in_eight = region("sampling.interleaved.eighth");
+    Region& only_global = region("sampling.interleaved.global");
+
+    for (int repetition = 0; repetition < 8'000; ++repetition)
+    {
+        {
+            const ScopedMeasurement half_scope(one_in_two, 2);
+            spin(10);
+        }
+        {
+            const ScopedMeasurement eighth_scope(one_in_eight, 8);
+            spin(10);
+        }
+        {
+            const ScopedMeasurement global_scope(only_global);
+            spin(10);
+        }
+    }
+
+    const RegionReport half = measured("sampling.interleaved.half");
+    const RegionReport eighth = measured("sampling.interleaved.eighth");
+    const RegionReport global_region = measured("sampling.interleaved.global");
+
+    // Exact accounting per region, independent of the others.
+    EXPECT_EQ(executions_of(half) + half.skipped_executions, 8'000U);
+    EXPECT_EQ(executions_of(eighth) + eighth.skipped_executions, 8'000U);
+    EXPECT_EQ(executions_of(global_region) + global_region.skipped_executions, 8'000U);
+
+    // Each region observes its own scoped interval only.
+    EXPECT_GT(executions_of(half), 3'600U);
+    EXPECT_LT(executions_of(half), 4'400U);
+    EXPECT_GT(executions_of(eighth), 800U);
+    EXPECT_LT(executions_of(eighth), 1'200U);
+    // The global-only region keeps obeying the global interval (one in a million).
+    EXPECT_LE(executions_of(global_region), 5U);
+}
+
+TEST_F(SamplingTest, ScopedIntervalChangeTakesEffectAtOnce)
+{
+    Region& switched = region("sampling.per_scope_switch");
+
+    for (int repetition = 0; repetition < 100; ++repetition)
+    {
+        const ScopedMeasurement scoped(switched, 1'000'000);
+        spin(10);
+    }
+    const auto previous = executions_of(measured("sampling.per_scope_switch"));
+    EXPECT_LT(previous, 10U);
+    for (int repetition = 0; repetition < 100; ++repetition)
+    {
+        const ScopedMeasurement scoped(switched, 1);
+        spin(10);
+    }
+
+    const RegionReport report = measured("sampling.per_scope_switch");
+    EXPECT_EQ(executions_of(report), previous + 100U);
+    EXPECT_EQ(executions_of(report) + report.skipped_executions, 200U);
+}
+
+TEST_F(SamplingTest, ResetAlsoForgetsScopedSkippedExecutions)
+{
+    Region& to_reset = region("sampling.per_scope_reset");
+    for (int repetition = 0; repetition < 1'000; ++repetition)
+    {
+        const ScopedMeasurement scoped(to_reset, 4);
+        spin(10);
+    }
+
+    EXPECT_GT(measured("sampling.per_scope_reset").skipped_executions, 0U);
+    reset();
+
+    const RegionReport report = measured("sampling.per_scope_reset");
+    EXPECT_EQ(report.skipped_executions, 0U);
+    EXPECT_EQ(report.latency_ns.samples, 0U);
+}
+
+TEST_F(SamplingTest, ScopedSkippedExecutionsOfFinishedThreadsAreKept)
+{
+    std::thread worker(
+        []
+        {
+            Region& worker_region = region("sampling.per_scope_finished");
+            for (int repetition = 0; repetition < 1'000; ++repetition)
+            {
+                const ScopedMeasurement scoped(worker_region, 5);
+                spin(10);
+            }
+        });
+    worker.join();
+
+    const RegionReport report = measured("sampling.per_scope_finished");
+    EXPECT_GT(report.skipped_executions, 0U);
+    EXPECT_GT(executions_of(report), 0U);
+    EXPECT_EQ(executions_of(report) + report.skipped_executions, 1'000U);
+}
+
 TEST_F(SamplingTest, IntervalOfZeroIsRejected)
 {
     Options options;

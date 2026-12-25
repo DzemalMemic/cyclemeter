@@ -164,8 +164,8 @@ What this gives a benchmark:
   mispredicted branches say why; see [Choosing what to count](#choosing-what-to-count).
 - **Blocks inside the real program.** You measure the code where it runs, under real load and with real data,
   not a copy of it in a tight loop that has a warm cache and a trained branch predictor.
-- **Honest about its own cost.** The cost of measuring is measured and subtracted, and samples during which the
-  thread was switched out are recognised and left out.
+- **Measurement overhead.** Cyclemeter subtracts an estimate of its own cost from the reported values.
+  The application still pays the runtime cost. The default filter excludes observed interruptions.
 - **No cost when it is off.** With `CYCLEMETER_DISABLED` the macros compile to nothing, so the marks can stay in
   the code.
 
@@ -182,10 +182,28 @@ How it relates to the tools a C++ project usually has already:
 
 ### Instrumentation overhead
 
-![Median empty begin/end pair cost of 47.7 ns when measured and 4.0 ns when sampled out](docs/benchmarks/instrument-overhead.png)
+![Baseline and updated RDPMC cost with one, two and four events, plus synthetic tick timings](docs/benchmarks/rdpmc-sampling/linux.png)
 
-In 11 historical Apple M4 Release runs with the portable clock and counters disabled, the median cost of an empty
-begin/end pair was **47.7 ns** when measured and **4.0 ns** when sampled out.
+With cycles and retired instructions enabled, the median empty pair fell from **126.2 to
+115.9 ns** on AMD and from **188.9 to 165.8 ns** on Intel. The four-event default
+also counts branches and branch misses. Its median was **163.4 ns** on AMD and **255.1 ns**
+on Intel. A per-region sampling interval of 100 reduced the average cost of the synthetic
+tick, but its p99.9 remained above the uninstrumented baseline on both hosts.
+[See the 15 paired rounds and the measured tails](docs/benchmarks/rdpmc-sampling/README.md#linux-rdpmc).
+
+#### Apple M4
+
+![Apple M4 empty begin/end overhead and synthetic tick wall time with global and per-region sampling](docs/benchmarks/rdpmc-sampling/m4.png)
+
+Across 11 Apple M4 Release runs, an empty pair took **26.0 ns** with the native clock,
+**23.9 ns** with native LTO and **45.1 ns** with the portable clock. These runs measure
+wall time only. The [earlier portable series](docs/benchmarks/instrument-overhead.png)
+reported 47.7 ns.
+
+A synthetic tick took **43.9 ns** without instrumentation and **66.5 ns** when measured
+on every call. Sampling one tick in 100 gave **44.1 ns** globally and **45.6 ns** with
+a [per-region interval](#sampling-one-region-at-a-different-rate).
+See [raw timings, throughput and tail latency](docs/benchmarks/rdpmc-sampling/README.md).
 
 ### Compiler-assisted function instrumentation
 
@@ -265,26 +283,32 @@ See the [methods, session data and plots](docs/benchmarks/same-process/README.md
 
 ### Six-tool comparison on AMD and Intel
 
-Cyclemeter, Google Benchmark, perf stat, LIKWID, PAPI and ankerl::nanobench measured arithmetic,
-branching and memory with A and B in the same process. Each host ran six sessions with
-**18 seconds per tool, workload and control**.
+Six independent sessions on each host used **18 seconds per tool, workload and control**.
+A and B ran in the same process. Each tool used the same balanced quartet estimator
+and the same eligibility rules.
 
-![Median corrected cycle-change interval widths on AMD and Intel for each tool and workload, with the number of sessions contributing an interval](docs/benchmarks/six-tools/precision.png)
+#### Precision across six tools
 
-Among the four tools with interval coverage across all host and workload combinations,
-Cyclemeter had the narrowest normalized intervals, followed by ankerl::nanobench,
-Google Benchmark and PAPI. This ranking uses **31 matched session and workload combinations**.
-LIKWID and perf stat each returned intervals in 7 of 36 positive-control sessions.
+![Median corrected cycle-change interval widths on AMD and Intel with coverage per workload](docs/benchmarks/rdpmc-sampling/precision.png)
 
-![Counts of detected and INCONCLUSIVE positive controls for each tool and workload, with separate segments for INCONCLUSIVE with and without an interval](docs/benchmarks/six-tools/detection.png)
+Cyclemeter had the lowest normalized interval width (**0.944**) in 32 matched
+comparisons, closely followed by ankerl::nanobench (**0.953**). Four tools provided
+intervals in every host and workload combination. Google Benchmark had the narrowest
+median interval on AMD arithmetic. ankerl::nanobench led on Intel branching.
 
-Cyclemeter detected a positive change in **6/36** controls, ankerl::nanobench in **5/36**,
-Google Benchmark in **2/36**, and PAPI in **1/36**. perf stat and LIKWID stayed
-`INCONCLUSIVE` in all 36. Five Cyclemeter detections came from AMD branching, where the
-median effect was **+0.16490% cycles** for **+0.01% nominal work**. Every Intel positive
-control stayed `INCONCLUSIVE`. All **153 available A/A intervals** included zero.
-See the [complete results and session data](docs/benchmarks/six-tools/README.md).
+#### Detection across six tools
 
+![Detected and INCONCLUSIVE controls on both hosts with and without available intervals](docs/benchmarks/rdpmc-sampling/detection.png)
+
+Cyclemeter detected **7/36** positive controls and reported **29/36** as
+`INCONCLUSIVE`. Six detections came from AMD branching, where adding 0.01% more
+steps changed cycles by a median **+0.177%**. One came from Intel arithmetic.
+All 34 available Cyclemeter A/A intervals included zero. Two lacked an interval.
+
+When an offline replay increased B cycles by exactly **0.01%**, Cyclemeter detected
+**4/36** shifts. These results do not establish reliable detection at that scale.
+See the [new comparison, coverage and session data](docs/benchmarks/rdpmc-sampling/README.md#six-tool-comparison)
+and the [earlier pooled comparison](docs/benchmarks/six-tools/README.md).
 
 ### Intel quartet estimator
 
@@ -628,14 +652,32 @@ spin_1000
 - **A skipped execution costs a few nanoseconds** (5 to 6 ns on the development machine, against
   10 to 13 µs for a measured one there). It reads neither counters nor the clock; it only counts
   itself, so the report still knows how often the block ran.
-- **Enclosing blocks stay correct.** A block does not pay for skipped measurements inside it either; about one
-  instruction per skipped inner block remains. Its cycles and branch misses keep a little more, because the
-  processor cannot predict which inner executions are skipped.
-- **One interval for the whole process.** It applies to every region and every thread, may change at any time,
-  also while threads measure, and takes effect at once. A thread's first execution is as likely to be
-  skipped as any other.
+- **Nested scopes.** Cyclemeter estimates the cost of skipped inner measurements using the global
+  begin/end path. A scope with an explicit interval also looks up its region on entry. Some of that
+  work can remain in the enclosing measurement.
+- **Global default.** The process-wide interval applies to ordinary scopes, begin/end pairs and
+  compiler instrumentation. Threads pick up a changed interval at their next ordinary measurement.
 - **Percentiles need samples.** With one execution in 1,000 measured, a p99 means something only after some
   hundred thousand executions.
+
+### Sampling one region at a different rate
+
+Use an explicit interval on a hot path while keeping the global default for other calls.
+
+```cpp
+void on_tick()
+{
+    static auto& tick = cyclemeter::region("tick");
+    const cyclemeter::ScopedMeasurement measurement(tick, 100);
+    // Process this tick.
+}
+```
+
+The second argument overrides the global rate for this scope. Each thread keeps a separate
+random countdown for each region. A changed interval starts a new countdown. Use 1 to measure
+every call. Zero throws `std::invalid_argument`. The report header describes the global setting.
+Check `skipped_executions` and the measured and discarded counts for each region. Calls with the
+same name share one result, even if some use the global rate.
 
 ## Counting kernel mode
 
@@ -1053,15 +1095,17 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   choice is made per thread. On x86, execution fences order the RDPMC snapshots. Failed reads keep their
   recorded latency without retrying a different backend within the sample. A change in the difference
   between enabled and running time invalidates the hardware counts for that sample.
-- **Timestamps.** `LFENCE; RDTSC` on both sides, so that the block can neither start before the first reading nor
-  still be running at the second. They sit inside the counter readings, so a slow counter read never counts as
-  latency. Ticks are converted to nanoseconds by comparing the counter with `CLOCK_MONOTONIC_RAW` over the life
-  of the process. On Linux x86, an invariant TSC can use a comparison shorter than 20 ms when both endpoint
+- **Timestamps.** The two timestamp reads sit inside the counter reads. Native x86-64 builds use
+  `LFENCE; RDTSC; LFENCE` at entry and `LFENCE; RDTSC` at exit. The calibration reference is
+  `CLOCK_MONOTONIC_RAW` on Linux and `std::chrono::steady_clock` elsewhere. Apple Silicon builds
+  use `mach_continuous_time` with the Mach timebase. Other targets and forced portable builds use
+  `std::chrono::steady_clock`. On Linux x86-64 an invariant TSC can use a comparison shorter than 20 ms when both endpoint
   readings are on the same CPU and the clock brackets bound the relative endpoint error to 10 parts per million.
   Otherwise a report collected early waits for the 20 ms comparison window.
   See the [calibration and six-session comparison](docs/benchmarks/tsc-calibration/README.md).
 - **Interrupted samples.** A change in the kernel's counter metadata sequence flags a metadata update
-  during capture. Interrupts without a metadata update can still affect latency.
+  during capture. A different CPU at the two observations also flags the sample. Interrupts without
+  a metadata update and a move away and back between observations can go undetected.
   A sample also counts as interrupted when the instrument had to do one-time setup inside the block, such as
   the first use of a region there. The filtered statistics exclude these samples by default. Their valid
   latency readings remain in `all_latency_ns`.
@@ -1182,6 +1226,7 @@ target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 | `CYCLEMETER_BENCHMARK_LIKWID` | Off by default. Adds the optional LIKWID mode to the accuracy benchmark. |
 | `CYCLEMETER_BUILD_TESTS` | Off by default. Enable to build the GoogleTest suite. |
 | `CYCLEMETER_BUILD_BENCHMARKS`, `CYCLEMETER_BUILD_EXAMPLES` | On by default only for the top-level project. |
+| `CYCLEMETER_BUILD_LLVM_PASS` | Off by default. Build the [function instrumentation pass](docs/compiler-instrumentation.md) with matching Clang and shared LLVM 20 or 21. |
 | `CYCLEMETER_INSTALL` | Generate install rules; on by default only when top-level. |
 
 The tests cover the histogram, the per-thread recording, measuring and compensation, nesting, threads that start
@@ -1192,7 +1237,7 @@ fail if the independent user and kernel counters cannot be read.
 
 Cyclemeter CI builds and tests the Linux backend on Ubuntu and the portable backend on macOS with
 `-Werror`. The Ubuntu job checks tracked C++ files with `clang-format-19` and runs `clang-tidy-19`
-using the build's compilation database.
+using the build's compilation database. The regular jobs leave the optional LLVM pass disabled.
 
 The separate Cyclemeter Linux PMU workflow uses the `cyclemeter-pmu` runner on `main`. It runs on
 Tuesdays at 12:13 in `Europe/Sarajevo`. The `linux_pmu` input is enabled by default in manual runs.
@@ -1231,7 +1276,8 @@ and invalid counter statistics as unreadable reports with exit status 2.
 ## Layout
 
 ```
-include/cyclemeter/   public API: cyclemeter.h (measuring), report.h (results)
+include/cyclemeter/   measurement, reporting, benchmark and compiler annotation headers
+compiler/             optional LLVM function instrumentation pass
 src/                  measuring, per-thread recording, statistics, report writers
 src/perf_events/      counters through Linux perf_event_open and RDPMC
 src/portable/         stand-in where no counters can be read

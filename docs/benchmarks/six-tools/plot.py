@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plot interval widths and positive-control outcomes for the six-tool campaign."""
 
+import argparse
 from collections import defaultdict
 import csv
 from pathlib import Path
@@ -81,7 +82,7 @@ def frame(title, subtitle, top=0.765):
     return fig, axes
 
 
-def plot_precision(groups):
+def plot_precision(groups, output):
     fig, axes = frame(
         "Cycle-change precision on AMD and Intel",
         "+0.01% nominal work  ·  18 s per tool, workload and control  ·  Six sessions per group",
@@ -109,11 +110,11 @@ def plot_precision(groups):
     fig.text(0.055, 0.047,
              "Narrower is more precise. Labels show sessions with a valid interval. A dash means no interval was available.",
              color=MUTED, fontsize=10)
-    fig.savefig(ROOT / "precision.png", dpi=150)
+    fig.savefig(output / "precision.png", dpi=150)
     plt.close(fig)
 
 
-def plot_detection(groups):
+def plot_detection(groups, output):
     fig, axes = frame(
         "Detection outcomes on AMD and Intel",
         "+0.01% nominal work  ·  18 s per tool, workload and control  ·  Six sessions per group",
@@ -147,7 +148,7 @@ def plot_detection(groups):
     fig.text(0.055, 0.047,
              "DETECTED requires a corrected lower bound above zero. Both other outcomes retain INCONCLUSIVE.",
              color=MUTED, fontsize=10)
-    fig.savefig(ROOT / "detection.png", dpi=150)
+    fig.savefig(output / "detection.png", dpi=150)
     plt.close(fig)
 
 
@@ -166,9 +167,12 @@ def main():
         "font.family": "DejaVu Sans",
         "font.size": 11,
     })
-    groups = load_positive_sessions(ROOT / "sessions.csv")
-    plot_precision(groups)
-    plot_detection(groups)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directory", type=Path, default=ROOT, help="Directory containing sessions.csv")
+    output = parser.parse_args().directory
+    groups = load_positive_sessions(output / "sessions.csv")
+    plot_precision(groups, output)
+    plot_detection(groups, output)
 
 
 if __name__ == "__main__":
