@@ -180,6 +180,17 @@ How it relates to the tools a C++ project usually has already:
 
 ## Benchmark results
 
+### Deferred recording and tail latency
+
+![Median whole-tick p99.9 in nanoseconds for DeferredRecorder, standard recording, the prior prototype and recording off](docs/benchmarks/adaptive-windows/ticks.png)
+
+With cycles and retired instructions sampled once per 100 calls on average,
+[`DeferredRecorder`](#deferred-recording-in-a-hot-loop) reduced p99.9 latency in **12/12 rounds**
+on each host compared with standard recording. Median p99.9 fell from **210 to 185.5 ns**
+on AMD and **288 to 236.5 ns** on Intel. These times include the synthetic tick and timer.
+The p99.99 comparison remained `INCONCLUSIVE` on both hosts.
+[Round data and paired changes](docs/benchmarks/adaptive-windows/README.md#synthetic-ticks)
+
 ### Instrumentation overhead
 
 ![Baseline and updated RDPMC cost with one, two and four events, plus synthetic tick timings](docs/benchmarks/rdpmc-sampling/linux.png)
@@ -283,32 +294,36 @@ See the [methods, session data and plots](docs/benchmarks/same-process/README.md
 
 ### Six-tool comparison on AMD and Intel
 
-Six independent sessions on each host used **18 seconds per tool, workload and control**.
-A and B ran in the same process. Each tool used the same balanced quartet estimator
-and the same eligibility rules.
+![Relative interval width, exact replay detections and physical detections for six tools](docs/benchmarks/adaptive-windows/six-tools.png)
 
-#### Precision across six tools
+Four tools returned A/B intervals across every CPU and workload combination. In their
+**32 matched comparisons**, standard Cyclemeter had the narrowest normalized intervals
+overall (**0.925**), followed by ankerl::nanobench (**0.942**). Only one comparison had
+intervals from all six tools, so the width ranking excludes perf stat and LIKWID.
 
-![Median corrected cycle-change interval widths on AMD and Intel with coverage per workload](docs/benchmarks/rdpmc-sampling/precision.png)
+Cyclemeter detected **6/36** exact +0.01% cycle shifts in replay and **5/36** physical
+controls. Google Benchmark and ankerl::nanobench each detected **6/36** physical controls.
+The physical test adds one step to 10000. The actual cycle change varies by workload.
+All 35 available Cyclemeter A/A intervals included zero.
 
-Cyclemeter had the lowest normalized interval width (**0.944**) in 32 matched
-comparisons, closely followed by ankerl::nanobench (**0.953**). Four tools provided
-intervals in every host and workload combination. Google Benchmark had the narrowest
-median interval on AMD arithmetic. ankerl::nanobench led on Intel branching.
+[Coverage and session data](docs/benchmarks/adaptive-windows/six-tools/README.md) ·
+[Previous six-tool run](docs/benchmarks/rdpmc-sampling/README.md#six-tool-comparison) ·
+[Earlier pooled comparison](docs/benchmarks/six-tools/README.md)
 
-#### Detection across six tools
+### Adaptive A/B window results
 
-![Detected and INCONCLUSIVE controls on both hosts with and without available intervals](docs/benchmarks/rdpmc-sampling/detection.png)
+![Cyclemeter detections out of 36 for adaptive, fixed and standard windows on AMD and Intel](docs/benchmarks/adaptive-windows/windows.png)
 
-Cyclemeter detected **7/36** positive controls and reported **29/36** as
-`INCONCLUSIVE`. Six detections came from AMD branching, where adding 0.01% more
-steps changed cycles by a median **+0.177%**. One came from Intel arithmetic.
-All 34 available Cyclemeter A/A intervals included zero. Two lacked an interval.
+In a separate Cyclemeter-only run, each method had **18 seconds per workload and control**,
+including calibration for the [adaptive selector](#adaptive-ab-windows). A and B shared a process.
+Compared with standard region recording, adaptive windows raised detections from **8 to 18/36**
+in the exact +0.01% replay and from **11 to 18/36** on hardware. The remaining **18/36**
+in each adaptive test were `INCONCLUSIVE`.
 
-When an offline replay increased B cycles by exactly **0.01%**, Cyclemeter detected
-**4/36** shifts. These results do not establish reliable detection at that scale.
-See the [new comparison, coverage and session data](docs/benchmarks/rdpmc-sampling/README.md#six-tool-comparison)
-and the [earlier pooled comparison](docs/benchmarks/six-tools/README.md).
+Fixed one-call windows matched both adaptive totals. The selector chose one call in 28/36
+cases. All adaptive detections came from arithmetic on both CPUs and branching on AMD.
+Tied arithmetic counts made small shifts particularly easy to detect in replay.
+[Window choices, controls and reproduction steps](docs/benchmarks/adaptive-windows/README.md)
 
 ### Intel quartet estimator
 
@@ -659,6 +674,23 @@ spin_1000
   compiler instrumentation. Threads pick up a changed interval at their next ordinary measurement.
 - **Percentiles need samples.** With one execution in 1,000 measured, a p99 means something only after some
   hundred thousand executions.
+
+### Deferred recording in a hot loop
+
+Use one `DeferredRecorder` per thread for a non-nested region. Its random sampling interval is
+independent of global sampling. Publication of a selected sample moves to the next invocation,
+including a skipped one. The work still costs time. Flush on the owning thread before reading a report.
+
+```cpp
+cyclemeter::DeferredRecorder recorder(cyclemeter::region("tick"), 100);
+for (auto& tick : ticks)
+    recorder.measure([&] { process(tick); });
+recorder.flush();
+```
+
+The destructor flushes the last sample. A reset invalidates pending samples. A selected operation
+that throws is discarded and the exception propagates. Do not nest instrumentation inside the
+callback, use the recorder inside a measured block, or pass it to another thread.
 
 ### Sampling one region at a different rate
 
@@ -1052,6 +1084,24 @@ for a balanced attempt and leave invalid windows unset. Each complete quartet co
 An attempt with fewer than three complete quartets has no estimate. Collect independent attempts
 and keep the result `INCONCLUSIVE` when coverage or the decision interval is insufficient.
 The function returns a single paired observation.
+
+### Adaptive A/B windows
+
+For a repeatable workload, keep the total work fixed while varying how often A and B alternate.
+A four-quartet group has 16 windows. For 768 measured calls per attempt, use
+`48 / calls_per_window` groups. Pass each group's `paired_cycle_change_percent` result, including
+missing estimates, to `paired_cycle_groups_percent`. It returns **one** median log-ratio converted
+to percent for the whole attempt, requiring at least 90% valid groups.
+
+Before measuring a comparison, collect 10 independent A/A attempts at each of 1, 4, 12 and 48
+calls per window. Fill one `CycleWindowTrials` per size in `cycle_window_sizes` order with the
+percent changes and total elapsed time including rejections. Pass the array to `choose_cycle_window`.
+It needs nine valid attempts per eligible size and minimizes the 75th percentile of absolute log
+errors times the square root of seconds per valid attempt. Ties favor shorter windows.
+
+Charge calibration to the budget, exclude pilot samples from the interval, and freeze the choice
+for fresh A/A and A/B measurements. Keep `INCONCLUSIVE` if no size qualifies or the decision
+interval is insufficient. This opt-in API leaves the single-operation batch pilot unchanged.
 
 ## Using Cyclemeter in your project
 

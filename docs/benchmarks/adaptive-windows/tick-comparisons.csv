@@ -1,0 +1,13 @@
+cpu,reference,metric,lower_rounds,change_pct,interval_pct,result
+AMD,Standard,Mean,12,-2.71,"[-5.03, -1.93]",LOWER
+AMD,Standard,p99.9,12,-9.74,"[-18.57, -5.00]",LOWER
+AMD,Standard,p99.99,11,-15.16,"[-25.23, 11.11]",INCONCLUSIVE
+AMD,Prior prototype,Mean,7,-0.08,"[-0.48, 1.19]",INCONCLUSIVE
+AMD,Prior prototype,p99.9,8,-0.55,"[-10.47, 0.00]",INCONCLUSIVE
+AMD,Prior prototype,p99.99,6,-0.23,"[-8.00, 26.09]",INCONCLUSIVE
+INTEL,Standard,Mean,12,-18.59,"[-34.16, -14.38]",LOWER
+INTEL,Standard,p99.9,12,-17.36,"[-27.52, -6.47]",LOWER
+INTEL,Standard,p99.99,11,-18.41,"[-30.53, 17.08]",INCONCLUSIVE
+INTEL,Prior prototype,Mean,0,8.12,"[6.07, 10.76]",HIGHER
+INTEL,Prior prototype,p99.9,12,-18.64,"[-32.48, -12.94]",LOWER
+INTEL,Prior prototype,p99.99,12,-44.92,"[-91.38, -11.14]",LOWER

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -92,6 +93,46 @@ public:
 private:
     Region& m_region;
     Measurement m_begin;
+};
+
+/// Single-thread recorder for a non-nested hot loop. Construct, use and destroy on one thread.
+/// Each call publishes the previous sample before starting work. Flush before collecting a report.
+/// The interval belongs to this recorder and is independent of global sampling.
+class DeferredRecorder
+{
+public:
+    DeferredRecorder(Region& region, std::uint32_t measure_one_in);
+    ~DeferredRecorder();
+    DeferredRecorder(const DeferredRecorder&) = delete;
+    DeferredRecorder& operator=(const DeferredRecorder&) = delete;
+
+    /// Execute once. True means selected for measurement, even if the sample is later discarded.
+    template <typename Operation>
+    bool measure(Operation&& operation)
+    {
+        const bool selected = start();
+        try
+        {
+            operation();
+        }
+        catch (...)
+        {
+            if (selected)
+                finish(false);
+            throw;
+        }
+        if (selected)
+            finish(true);
+        return selected;
+    }
+
+    void flush() noexcept;
+
+private:
+    struct State;
+    std::unique_ptr<State> m_state;
+    bool start();
+    void finish(bool completed) noexcept;
 };
 
 struct Options

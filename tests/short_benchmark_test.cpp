@@ -354,4 +354,105 @@ TEST(PairedCycleChangePercent, EstimatesOneBasisPointFromThreeCompleteQuartets)
     ASSERT_TRUE(result.has_value());
     EXPECT_NEAR(*result, 0.01, 1e-12);
 }
+
+TEST(CycleWindow, PicksShortestEligibleOnTie)
+{
+    std::array<CycleWindowTrials, 4> trials{};
+    for (auto& trial : trials)
+    {
+        trial.aa_change_percent.fill(1.0);
+        trial.elapsed = std::chrono::milliseconds(10);
+    }
+    const auto choice = choose_cycle_window(trials);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(*choice, 1U);  // size 1, shortest, wins the tie
+}
+
+TEST(CycleWindow, PrefersQuieterWindowOverLouderOnes)
+{
+    std::array<CycleWindowTrials, 4> trials{};
+    for (auto& trial : trials)
+    {
+        trial.aa_change_percent.fill(5.0);
+        trial.elapsed = std::chrono::milliseconds(10);
+    }
+    trials[1].aa_change_percent.fill(0.25);  // size 4 is the quiet one
+    const auto choice = choose_cycle_window(trials);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(*choice, 4U);
+}
+
+TEST(CycleWindow, NoEligibleTrialsReturnNullopt)
+{
+    std::array<CycleWindowTrials, 4> trials{};
+    for (auto& trial : trials)
+    {
+        trial.aa_change_percent.fill(std::nullopt);
+        trial.elapsed = std::chrono::milliseconds(10);
+    }
+    EXPECT_FALSE(choose_cycle_window(trials).has_value());
+
+    // Zero elapsed is also ineligible even with full A/A coverage.
+    std::array<CycleWindowTrials, 4> stopped{};
+    for (auto& trial : stopped)
+    {
+        trial.aa_change_percent.fill(0.1);
+        trial.elapsed = std::chrono::nanoseconds(0);
+    }
+    EXPECT_FALSE(choose_cycle_window(stopped).has_value());
+}
+
+TEST(CycleWindow, RejectsWindowsBelowNinetyPercentValid)
+{
+    std::array<CycleWindowTrials, 4> trials{};
+    for (auto& trial : trials)
+    {
+        trial.aa_change_percent.fill(1.0);
+        trial.elapsed = std::chrono::milliseconds(10);
+    }
+    // Size 1 only has 8/10 usable A/A trials: one missing, one at -100%.
+    trials[0].aa_change_percent[0] = std::nullopt;
+    trials[0].aa_change_percent[1] = -100.0;
+    trials[1].aa_change_percent.fill(0.5);
+    trials[1].aa_change_percent[2] = std::numeric_limits<double>::infinity();
+    const auto choice = choose_cycle_window(trials);
+    ASSERT_TRUE(choice.has_value());
+    EXPECT_EQ(*choice, 4U);
+}
+
+TEST(PairedCycleGroups, MedianBackTransformedToPercent)
+{
+    const auto value = paired_cycle_groups_percent({0.0, 44.0});
+    ASSERT_TRUE(value.has_value());
+    EXPECT_NEAR(*value, 20.0, 1e-9);
+}
+
+TEST(PairedCycleGroups, EmptyAndSparseAndSaturatedAreInvalid)
+{
+    EXPECT_FALSE(paired_cycle_groups_percent({}).has_value());
+
+    std::vector<std::optional<double>> sparse(10, std::optional<double>(5.0));
+    sparse[0] = std::nullopt;
+    ASSERT_TRUE(paired_cycle_groups_percent(sparse));
+    sparse[1] = std::numeric_limits<double>::quiet_NaN();  // only 8/10 valid
+    EXPECT_FALSE(paired_cycle_groups_percent(sparse).has_value());
+
+    std::vector<std::optional<double>> at_floor{-100.0, -100.0, -100.0};
+    EXPECT_FALSE(paired_cycle_groups_percent(at_floor).has_value());
+}
+
+TEST(CycleWindow, ChargesPilotTimeAndUsesUpperQuartile)
+{
+    std::array<CycleWindowTrials, 4> trials{};
+    trials[0].elapsed = std::chrono::milliseconds(100);
+    trials[0].aa_change_percent.fill(0.5);
+    trials[1].elapsed = std::chrono::milliseconds(10);
+    trials[1].aa_change_percent.fill(1.0);
+    EXPECT_EQ(choose_cycle_window(trials), 4U);
+    trials[1].aa_change_percent[0] = 20.0;
+    trials[1].aa_change_percent[1] = -20.0;
+    EXPECT_EQ(choose_cycle_window(trials), 4U);
+    trials[1].aa_change_percent[2] = 20.0;
+    EXPECT_EQ(choose_cycle_window(trials), 1U);
+}
 }  // namespace cyclemeter::test

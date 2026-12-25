@@ -62,6 +62,89 @@ ScopedMeasurement::ScopedMeasurement(Region& region, std::uint32_t measure_one_i
     m_begin = thread != nullptr ? thread->begin_sampled(region, measure_one_in) : Measurement{};
 }
 
+struct DeferredRecorder::State
+{
+    detail::ThreadContext& owner;
+    detail::RegionSamples& samples;
+    const std::uint32_t interval;
+    std::uint64_t remaining;
+    bool ready = false;  // Keep the skip countdown and pending flag on the same hot path.
+    std::uint64_t generation = 0;
+    Measurement begin{};
+    detail::Sample pending{};
+    bool discard_interrupted = true;
+};
+
+DeferredRecorder::DeferredRecorder(Region& region, std::uint32_t measure_one_in)
+{
+    if (!measure_one_in)
+        throw std::invalid_argument("cyclemeter: a positive sampling interval is required");
+    auto* thread = detail::ThreadContext::current();
+    if (!thread)
+        throw std::logic_error("cyclemeter: measuring thread is shutting down");
+    // Samples live in individually allocated tables, stable across resets and region registration.
+    m_state.reset(new State{*thread, thread->samples_for(region), measure_one_in,
+                            thread->executions_to_skip_next(measure_one_in)});
+}
+
+DeferredRecorder::~DeferredRecorder() { flush(); }
+
+void DeferredRecorder::flush() noexcept
+{
+    State& state = *m_state;
+    auto* thread = detail::ThreadContext::of_calling_thread();
+    if (!state.ready || thread != &state.owner)
+        return;
+    state.ready = false;
+    thread->follow_resets();
+    // Never carry a buffered sample across reset or fork. A later reset hides this generation
+    // from collectors, even if it races publication. Do not follow resets again in publish().
+    if (thread->samples_generation() == state.generation)
+        thread->publish(state.samples, state.pending, state.discard_interrupted);
+    state.remaining = thread->executions_to_skip_next(state.interval);
+}
+
+bool DeferredRecorder::start()
+{
+    State& state = *m_state;
+    auto* thread = detail::ThreadContext::of_calling_thread();
+    if (thread != &state.owner || thread->m_open_measurements)
+        throw std::logic_error(
+            "cyclemeter: deferred measurement requires its owning thread and a leaf block");
+    if (state.ready)
+        flush();
+    thread->follow_resets();
+    if (state.remaining)
+    {
+        --state.remaining;
+        state.samples.skipped.add(1);
+        return false;
+    }
+    ++thread->m_open_measurements;
+    state.generation = thread->samples_generation();
+    state.begin.disturbances = thread->m_disturbances;
+    state.begin.completed_measurements = thread->m_completed_measurements;
+    state.begin.skipped_measurements = thread->m_skipped_measurements;
+    detail::capture_before_block(thread->counters(), state.begin);
+    return true;
+}
+
+void DeferredRecorder::finish(bool completed) noexcept
+{
+    const auto end = detail::timestamp_after_block();
+    State& state = *m_state;
+    auto& thread = state.owner;
+    auto& sample = state.pending;
+    sample = detail::capture_after_block(state.begin, end, thread.counters());
+    sample.instrument_disturbed = state.begin.disturbances != thread.m_disturbances;
+    if (!completed || state.begin.completed_measurements != thread.m_completed_measurements ||
+        state.begin.skipped_measurements != thread.m_skipped_measurements)
+        sample.operations_per_sample = 0;
+    state.discard_interrupted = thread.m_registry.discards_interrupted_samples();
+    --thread.m_open_measurements;
+    state.ready = true;
+}
+
 Measurement begin_measurement() noexcept
 {
     detail::ThreadContext* thread = detail::ThreadContext::current();

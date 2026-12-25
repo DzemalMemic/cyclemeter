@@ -132,6 +132,7 @@ public:
     }
 
 private:
+    friend class cyclemeter::DeferredRecorder;
     friend class Registry;
 
     CYCLEMETER_ALWAYS_INLINE Measurement start_measurement() noexcept
@@ -215,13 +216,16 @@ private:
     {
         follow_resets();
 
-        RegionSamples& samples = samples_for(region);
+        publish(samples_for(region), sample, m_registry.discards_interrupted_samples());
+    }
+
+    void publish(RegionSamples& samples, Sample sample, bool discard_interrupted) noexcept
+    {
         sample.latency_ticks = saturating_subtract(sample.latency_ticks, m_instrument_cost.latency_ticks);
         for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
             sample.counters[slot] =
                 saturating_subtract(sample.counters[slot], m_instrument_cost.counters[slot]);
-        samples.record(sample, m_cycles_slot, m_kernel_cycles_slot,
-                       m_registry.discards_interrupted_samples());
+        samples.record(sample, m_cycles_slot, m_kernel_cycles_slot, discard_interrupted);
     }
 
     /// Starts with empty tables after a reset() on any thread.

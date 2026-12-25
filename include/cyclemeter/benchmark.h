@@ -142,6 +142,23 @@ struct CycleQuartet
 /// This is one paired observation. Use independent observations for a decision interval.
 std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet, 4>& quartets);
 
+/// A/A calibration only. Each trial is an independent, equal-work process estimate.
+/// Elapsed time includes invalid attempts. Discard these trials before comparing A and B.
+inline constexpr std::array<unsigned, 4> cycle_window_sizes{1, 4, 12, 48};
+
+struct CycleWindowTrials
+{
+    std::array<std::optional<double>, 10> aa_change_percent{};
+    std::chrono::nanoseconds elapsed{};
+};
+
+/// In cycle_window_sizes order. Freeze the result for both controls. No eligible size means no estimate.
+std::optional<unsigned> choose_cycle_window(const std::array<CycleWindowTrials, 4>& trials);
+
+/// Combine repeated four-quartet estimates within one process into one observation, requiring
+/// at least 90% valid groups. Keep missing groups in the vector as nullopt.
+std::optional<double> paired_cycle_groups_percent(const std::vector<std::optional<double>>& group_changes);
+
 struct BenchmarkOptions
 {
     double target_relative_error = 0.001;

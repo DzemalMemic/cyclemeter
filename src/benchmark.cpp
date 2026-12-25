@@ -239,6 +239,58 @@ std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet,
     return std::isfinite(change) ? std::optional<double>{change} : std::nullopt;
 }
 
+namespace
+{
+bool valid_change(const std::optional<double>& change)
+{
+    return change && std::isfinite(*change) && *change > -100.0;
+}
+}  // namespace
+
+std::optional<unsigned> choose_cycle_window(const std::array<CycleWindowTrials, 4>& trials)
+{
+    std::optional<unsigned> selected;
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < trials.size(); ++i)
+    {
+        const auto& trial = trials[i];
+        if (trial.elapsed.count() <= 0)
+            continue;
+        std::array<double, 10> errors{};
+        std::size_t valid = 0;
+        for (const auto& change : trial.aa_change_percent)
+            if (valid_change(change))
+                errors[valid++] = std::abs(std::log1p(*change / 100.0));
+        if (valid < 9)
+            continue;
+        // A/A should be centered on zero. Penalize drift as well as dispersion, and charge
+        // slow or rejected attempts against the number of pairs available in a fixed budget.
+        std::sort(errors.begin(), errors.begin() + valid);
+        const double upper_quartile = errors[(3 * valid - 1) / 4];
+        const double seconds = std::chrono::duration<double>(trial.elapsed).count();
+        const double score = upper_quartile * std::sqrt(seconds / static_cast<double>(valid));
+        if (score < best)
+        {
+            best = score;
+            selected = cycle_window_sizes[i];
+        }
+    }
+    return selected;
+}
+
+std::optional<double> paired_cycle_groups_percent(const std::vector<std::optional<double>>& group_changes)
+{
+    std::vector<double> logs;
+    logs.reserve(group_changes.size());
+    for (const auto& change : group_changes)
+        if (valid_change(change))
+            logs.push_back(std::log1p(*change / 100.0));
+    if (logs.empty() || group_changes.size() - logs.size() > group_changes.size() / 10)
+        return std::nullopt;
+    const double result = 100.0 * std::expm1(median(std::move(logs)));
+    return std::isfinite(result) && result > -100.0 ? std::optional<double>{result} : std::nullopt;
+}
+
 bool detail::pilot_budget_exhausted(std::chrono::steady_clock::duration elapsed,
                                     std::chrono::steady_clock::duration last_candidate,
                                     bool has_fallback) noexcept

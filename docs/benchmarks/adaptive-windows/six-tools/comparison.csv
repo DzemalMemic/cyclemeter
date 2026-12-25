@@ -1,0 +1,7 @@
+tool,normalized_width,ab_intervals,replay_hits,physical_hits,aa_intervals,outside_zero
+Cyclemeter RDPMC,0.9247997096205577,35,6,5,35,0
+ankerl::nanobench,0.9418194335657426,35,5,6,36,0
+Google Benchmark,1.0168114633909588,35,4,6,36,0
+PAPI,1.0677843920240846,35,2,2,34,0
+perf stat,,11,0,0,10,0
+LIKWID Marker API,,7,1,0,5,0

@@ -326,5 +326,103 @@ TEST_F(SamplingTest, ReportNamesTheInterval)
 
     EXPECT_EQ(collect_report().environment.measure_one_in, 250U);
 }
+
+TEST_F(SamplingTest, DeferredRecorderZeroIntervalIsInvalid)
+{
+    Region& block = region("deferred.zero");
+    EXPECT_THROW(DeferredRecorder(block, 0U), std::invalid_argument);
+}
+
+TEST_F(SamplingTest, DeferredRecorderPublishesOnNextCall)
+{
+    Region& block = region("deferred.pend");
+    DeferredRecorder recorder(block, 1U);
+    EXPECT_TRUE(recorder.measure([] { spin(5); }));
+    EXPECT_EQ(executions_of(measured("deferred.pend")), 0U);  // pending, not yet recorded
+    EXPECT_TRUE(recorder.measure([] { spin(5); }));
+    EXPECT_EQ(executions_of(measured("deferred.pend")), 1U);  // previous recorded
+    recorder.flush();
+    EXPECT_EQ(executions_of(measured("deferred.pend")), 2U);  // last one flushed
+}
+
+TEST_F(SamplingTest, DeferredRecorderFlushIsIdempotentAndDestructorFlushes)
+{
+    Region& block = region("deferred.flush");
+    {
+        DeferredRecorder recorder(block, 1U);
+        recorder.measure([] { spin(5); });
+        recorder.flush();
+        recorder.flush();  // idempotent
+        EXPECT_EQ(executions_of(measured("deferred.flush")), 1U);
+        recorder.measure([] { spin(5); });  // leaves one pending
+    }  // destructor flushes it
+    EXPECT_EQ(executions_of(measured("deferred.flush")), 2U);
+}
+
+TEST_F(SamplingTest, DeferredRecorderResetDropsPendingSample)
+{
+    Region& block = region("deferred.reset");
+    DeferredRecorder recorder(block, 1U);
+    recorder.measure([] { spin(5); });
+    reset();
+    recorder.flush();
+    EXPECT_EQ(executions_of(measured("deferred.reset")), 0U);
+}
+
+TEST_F(SamplingTest, DeferredRecorderPropagatesExceptionAndDiscardsSample)
+{
+    Region& block = region("deferred.throw");
+    DeferredRecorder recorder(block, 1U);
+    EXPECT_THROW(recorder.measure([] { throw std::runtime_error("boom"); }), std::runtime_error);
+    recorder.flush();
+    EXPECT_EQ(measured("deferred.throw").discarded_samples, 1U);
+    // After a throw, the recorder is still usable for subsequent measurements.
+    recorder.measure([] { spin(5); });
+    recorder.flush();
+    EXPECT_EQ(executions_of(measured("deferred.throw")), 1U);
+}
+
+TEST_F(SamplingTest, DeferredRecorderAccountsEveryCallAsMeasuredOrSkipped)
+{
+    Region& block = region("deferred.account");
+    {
+        DeferredRecorder recorder(block, 3U);
+        for (int i = 0; i < 30; ++i)
+            recorder.measure([] { spin(1); });
+    }  // destructor flushes any pending sample
+    const RegionReport snap = measured("deferred.account");
+    EXPECT_EQ(executions_of(snap) + snap.skipped_executions, 30U);
+}
+
+TEST_F(SamplingTest, DeferredWorkersFlushToSameRegionBeforeThreadExit)
+{
+    auto& block = region("deferred.shared");
+    auto work = [&]
+    {
+        DeferredRecorder recorder(block, 1);
+        for (int i = 0; i < 100; ++i)
+            recorder.measure([] { spin(10); });
+    };
+    std::thread worker(work);
+    work();
+    worker.join();
+    EXPECT_EQ(executions_of(measured("deferred.shared")), 200U);
+}
+
+TEST_F(SamplingTest, DeferredRecorderRejectsWrongThreadAndReentry)
+{
+    DeferredRecorder recorder(region("deferred.owner"), 1);
+    std::thread worker([&] { EXPECT_THROW(recorder.measure([] {}), std::logic_error); });
+    worker.join();
+    DeferredRecorder another(region("deferred.second"), 1);
+    recorder.measure(
+        [&]
+        {
+            EXPECT_THROW(recorder.measure([] {}), std::logic_error);
+            EXPECT_THROW(another.measure([] {}), std::logic_error);
+        });
+    recorder.flush();
+    EXPECT_EQ(executions_of(measured("deferred.owner")), 1U);
+}
 }  // namespace
 }  // namespace cyclemeter::test
