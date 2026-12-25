@@ -79,6 +79,10 @@ double TimestampClock::nanoseconds_per_tick() const noexcept
     }
     return static_cast<double>(end.nanoseconds - m_start.nanoseconds) /
            static_cast<double>(end.ticks - m_start.ticks);
+#elif CYCLEMETER_HAS_MACH_CLOCK
+    mach_timebase_info_data_t timebase{};
+    mach_timebase_info(&timebase);
+    return static_cast<double>(timebase.numer) / static_cast<double>(timebase.denom);
 #else
     return 1.0;
 #endif

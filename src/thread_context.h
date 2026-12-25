@@ -42,7 +42,7 @@ public:
     CounterGroup& counters() noexcept { return m_counters; }
     const CounterGroup& counters() const noexcept { return m_counters; }
 
-    Measurement begin() noexcept
+    CYCLEMETER_ALWAYS_INLINE Measurement begin() noexcept
     {
         follow_sampling_interval();
         if (m_executions_to_skip > 0)

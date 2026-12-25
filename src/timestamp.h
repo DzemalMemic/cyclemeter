@@ -7,6 +7,8 @@
 #if CYCLEMETER_X86_64
 #include <cpuid.h>
 #include <x86intrin.h>
+#elif CYCLEMETER_HAS_MACH_CLOCK
+#include <mach/mach_time.h>
 #else
 #include <chrono>
 #endif
@@ -49,6 +51,19 @@ inline bool timestamps_are_invariant() noexcept
     return __get_cpuid(kPowerManagementLeaf, &eax, &ebx, &ecx, &edx) != 0 &&
            (edx & kInvariantCounterBit) != 0;
 }
+
+#elif CYCLEMETER_HAS_MACH_CLOCK
+
+inline constexpr const char* kTimestampSource = "mach_continuous_time";
+
+/// Keep timestamps in native ticks and convert only when generating a report.
+inline std::uint64_t read_timestamp() noexcept { return mach_continuous_time(); }
+
+inline std::uint64_t approximate_timestamp() noexcept { return read_timestamp(); }
+
+inline std::uint64_t timestamp_before_block() noexcept { return read_timestamp(); }
+
+inline bool timestamps_are_invariant() noexcept { return true; }
 
 #else
 
