@@ -292,6 +292,34 @@ between paths were `INCONCLUSIVE` in this diagnostic. The +0.01% control adds on
 step per 10,000. Cycle effects depend on the workload and host.
 See the [methods, session data and plots](docs/benchmarks/same-process/README.md).
 
+### QuickSort with six tools on AMD and Intel
+
+Each process sorted the same **10000 unsigned integers** ten times, restoring the input before every sort.
+We ran six sessions with an 18-second budget per method and session. A shared clock timed the sort body.
+All 84 combinations of host, session and method passed the coverage check, including the clock-only baseline.
+
+![QuickSort latency, reported cycles and retired instructions across six tools and a clock-only baseline](docs/benchmarks/quicksort/comparison.png)
+
+| Cyclemeter RDPMC | Median latency | p95 latency | Core cycles | Retired instructions | Valid sorts |
+|---|---:|---:|---:|---:|---:|
+| Ryzen 5 3600XT | 505.81 µs | 520.93 µs | 2140614.5 | 1258452 | 42498 / 42610 |
+| Core i7-7500U | 646.28 µs | 673.29 µs | 2246266 | 1258452 | 40666 / 42150 |
+
+Cyclemeter had the lowest observed median sort latency among the six counter tools on both machines.
+The clock-only medians were 502.93 µs and 644.38 µs. These differences include changes in execution
+conditions. They do not isolate instrumentation overhead. Google Benchmark had the lowest relative
+median absolute deviation in core cycles on AMD. On Intel, perf stat had the lowest.
+
+![Ten consecutive QuickSort readings for each tool on both machines](docs/benchmarks/quicksort/first-ten.png)
+
+The first ten Cyclemeter readings differed by only one retired instruction on each machine, while
+cycles varied from 2065376 to 2112350 on AMD and 2225479 to 2324996 on Intel. The counters
+have different boundaries across tools. In a separate check, ankerl::nanobench used **reference
+cycles** on Intel and core cycles on AMD. Reference cycles cannot be ranked alongside core cycles.
+
+[All six tools, ten readings per tool, coverage and repeat protocol](docs/benchmarks/quicksort/README.md) ·
+[Benchmark source and reproduction](benchmarks/quicksort/README.md)
+
 ### Six-tool comparison on AMD and Intel
 
 ![Relative interval width, exact replay detections and physical detections for six tools](docs/benchmarks/adaptive-windows/six-tools.png)
