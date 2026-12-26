@@ -1,0 +1,117 @@
+"""18 second randomized comparison. Each independent process has one vote."""
+
+import base64
+import json
+import math
+import random
+import statistics
+import subprocess
+import sys
+import struct
+import time
+from pathlib import Path
+
+from experiment import BUDGET, CASES, SEED, summarize
+
+
+def methods(work):
+    if work not in ("branch", "memory"):
+        raise ValueError(work)
+    return ["control", "fixed", "positive_control", "positive_fixed", "probe"]
+
+
+def observe(mode, work, case, seed):
+    positive = mode.startswith("positive_")
+    schedule = mode.removeprefix("positive_")
+    p = subprocess.run(
+        [
+            "./native",
+            schedule,
+            work,
+            str(10000 if positive else case),
+            str(seed),
+            "positive" if positive else "regular",
+        ],
+        capture_output=True,
+        timeout=5,
+    )
+    marker = p.stderr.decode().strip()
+    if p.returncode or marker != ("AnonHugePages 2048" if work == "memory" else ""):
+        raise RuntimeError((mode, work, marker[:300]))
+    size = 48 * 260
+    if len(p.stdout) <= size:
+        raise ValueError("missing samples")
+    labels = [item[0] for item in struct.iter_unpack("<H258x", p.stdout[:size])]
+    pattern = 0x55AA
+    if any(x not in (pattern, pattern ^ 65535) for x in labels):
+        raise ValueError("bad label sequence")
+    calls, backend, preludes, total, value = p.stdout[size:].split()
+    expected = 96 if work == "branch" else 384
+    if backend != b"ring":
+        raise ValueError("unexpected backend")
+    if int(preludes) != {"control": 0, "fixed": 768, "probe": 24}[schedule]:
+        raise ValueError("unexpected prelude count")
+    if not total.isdigit() or int(total) >= 4096:
+        raise ValueError("invalid switch total")
+    if int(calls) != expected:
+        raise ValueError("unexpected check count")
+    v = None if value == b"unavailable" else float(value)
+    if v is not None and not math.isfinite(v):
+        raise ValueError("invalid estimate")
+    raw = base64.b64encode(p.stdout[:size]).decode()
+    return v, raw, [marker, int(calls), backend.decode(), int(preludes), int(total)]
+
+
+def session(work, n):
+    rng = random.Random(SEED + 54800 + n)
+    rows = {
+        (m, c): []
+        for m in methods(work)
+        for c in CASES
+        if (not m.startswith("positive_") or c == 10001)
+        and (m != "probe" or c == 10000)
+    }
+    elapsed = {k: 0.0 for k in rows}
+    with open(f"session-{n}.jsonl", "x") as stream:
+        while min(elapsed.values()) < BUDGET:
+            order = [key for key, t in elapsed.items() if t < BUDGET]
+            rng.shuffle(order)
+            seeds = {c: rng.randrange(1, 2**32) for c in CASES}
+            for m, c in order:
+                start = time.monotonic()
+                v, raw, marker = observe(m, work, c, seeds[c])
+                seconds = time.monotonic() - start
+                elapsed[m, c] += seconds
+                rows[m, c].append((seconds, v))
+                print(
+                    json.dumps(
+                        [m, c, seeds[c], seconds, v, marker, raw], allow_nan=False
+                    ),
+                    file=stream,
+                )
+    summary = {f"{m}/{c}": summarize(attempts, c) for (m, c), attempts in rows.items()}
+    Path(f"session-{n}.json").write_text(json.dumps(summary, indent=2, allow_nan=False))
+    print(
+        "Finished",
+        n,
+        [m for m, r in summary.items() if r["status"] != "INCONCLUSIVE"],
+        flush=True,
+    )
+
+
+def pilot(work):
+    for mode in ["control", "fixed"]:
+        shifts = [observe(mode, work, 11000, SEED + i)[0] for i in range(6)]
+        valid = [x for x in shifts if x is not None]
+        if len(valid) < 3 or not 3 < statistics.median(valid) < 35:
+            raise ValueError(mode)
+
+
+if __name__ == "__main__":
+    work = sys.argv[1]
+    pilot(work)
+    for n in range(1, 7):
+        if n > 1:
+            time.sleep(20)
+        print(f"Session {n}/6 started", flush=True)
+        session(work, n)

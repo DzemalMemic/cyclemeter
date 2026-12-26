@@ -1,0 +1,13 @@
+host,workload,mode,aa,false,replay,physical,ab,aa_width,ab_width,effect,pairs
+amd,arithmetic,1,6,0,6,6,6,0.0,0.0,0.008334,1147.5
+amd,arithmetic,adjacent,6,0,6,6,6,0.0,0.0,0.008334,1147.5
+amd,branch,1,6,0,6,6,6,0.013711,0.014353,0.011413,968.5
+amd,branch,adjacent,6,0,6,6,6,0.009213,0.009309,0.010969,968.5
+amd,memory,1,6,0,0,0,6,0.059858,0.055536,0.017814,205.5
+amd,memory,adjacent,6,0,1,0,6,0.042375,0.040232,0.009216,205.5
+intel,arithmetic,1,6,0,6,6,6,0.0,0.0,0.0096,862.0
+intel,arithmetic,adjacent,6,0,6,6,6,0.0,0.0,0.009601,862.0
+intel,branch,1,6,0,0,0,6,0.069471,0.068813,0.008276,540.0
+intel,branch,adjacent,6,0,0,0,6,0.04855,0.046034,0.008215,540.0
+intel,memory,1,6,0,0,0,6,0.052605,0.055487,0.012084,160.0
+intel,memory,adjacent,6,0,6,6,6,0.014212,0.013657,0.009939,160.0

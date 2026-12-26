@@ -325,6 +325,19 @@ cases. All adaptive detections came from arithmetic on both CPUs and branching o
 Tied arithmetic counts made small shifts particularly easy to detect in replay.
 [Window choices, controls and reproduction steps](docs/benchmarks/adaptive-windows/README.md)
 
+### Execution variance on Intel branching and AMD memory
+
+![A/B interval widths and exact +0.01% replay detections on Intel and AMD](docs/benchmarks/execution-variance/variance.png)
+
+A follow-up [execution variance study](docs/benchmarks/execution-variance/README.md)
+tested a fixed instruction sequence before each measurement. Each of six sessions
+allowed 18 seconds per condition. Exact **+0.01%** replay detections stayed at **0/6** on
+Intel branching and changed from **3/6 to 2/6** on AMD memory. Both methods
+detected every larger physical control. The fixed sequence remains experimental.
+The [experiment history](docs/benchmarks/execution-variance/history/README.md)
+compares each change with its own control and explains why some narrower intervals
+still missed real costs.
+
 ### Intel quartet estimator
 
 Six Intel Core i7-7500U sessions used **18 seconds per configuration, workload and control**.

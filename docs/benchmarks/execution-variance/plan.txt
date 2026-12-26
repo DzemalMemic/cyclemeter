@@ -1,0 +1,14 @@
+CPU execution variance study, frozen before collection.
+Six randomized sessions on AMD Ryzen 5 3600XT CPU 2 (memory) and Intel i7-7500U CPU 3 (branch).
+Each of seven conditions receives 18 s including setup, prelude, validation, rejection and shutdown.
+Use the same 48 mirrored groups, RDPMC events, per-thread switch ring, huge page, inputs, seeds,
+score, eligibility, sign interval divisor 504 and INCONCLUSIVE as the ring experiment.
+Control uses no prelude. Fixed uses MFENCE, 256 DEC/JNZ iterations and LFENCE before every
+capture, before positive-control preparation and outside the measured block. No reference pass.
+Each has A/A, physical A/B 10000 vs 10001, and physical equal-step positive control.
+Probe uses the prelude only at slot 7 of one random group per consecutive pair in A/A.
+Placebo is the same hypothetical assignment on control A/A. No fit or adjustments.
+Measure retired instructions and cycles per instruction (CPI) on eligible A/A windows. Compare
+the normalized 10th–90th percentile span per session. Report adjacent matched differences too.
+Primary goal: all six exact +0.01% A/A replays, zero A/A flags and all physical positives per host.
+Report physical extra step, negative replay and intermittent sensitivity separately. No pooling.
