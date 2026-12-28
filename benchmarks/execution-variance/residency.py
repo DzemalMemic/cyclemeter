@@ -9,6 +9,8 @@ from experiment import BUDGET, SEED
 from run import session, observe
 
 ARMS = ("control", "late", "buffered")
+CROSSOVER_ARMS = ("buffered", "crossover")
+DIRECT_ARMS = ("buffered", "direct")
 PAIRED_ARMS = ("control", "buffered", "paired")
 
 
@@ -32,19 +34,35 @@ def pilot(arms=ARMS):
             print("Pilot", work, mode, len(valid), statistics.median(valid), flush=True)
 
 
+def study_arms(parser):
+    """Add exclusive study flags and bind each to its capture and replay arms."""
+    study = parser.add_mutually_exclusive_group()
+    parser.set_defaults(arms=ARMS)
+    for name, arms in (
+        ("paired", PAIRED_ARMS),
+        ("direct", DIRECT_ARMS),
+        ("crossover", CROSSOVER_ARMS),
+    ):
+        study.add_argument(
+            "--" + name,
+            action="store_const",
+            dest="arms",
+            const=arms,
+            help="compare " + ", ".join(arms),
+        )
+
+
 def main():
-    """Run the original study or replace late warm-up alone with pair preparation."""
+    """Run one preselected study with a separate time budget per condition."""
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--paired", action="store_true", help="compare control, buffered and paired"
-    )
+    study_arms(parser)
     parser.add_argument(
         "--pilot", action="store_true", help="stop after the smoke test"
     )
     args = parser.parse_args()
-    arms = PAIRED_ARMS if args.paired else ARMS
+    arms = args.arms
     if BUDGET != 18:
         raise ValueError("unexpected time budget")
     pilot(arms)

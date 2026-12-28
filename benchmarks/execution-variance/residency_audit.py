@@ -10,8 +10,16 @@ from statistics import median
 import numpy as np
 
 from audit import inspect, read_session
-from estimate import mask, evaluate
-from residency import ARMS, PAIRED_ARMS, WORKLOADS, methods_for
+from estimate import mask, evaluate, perturb
+from residency import (
+    ARMS,
+    CROSSOVER_ARMS,
+    DIRECT_ARMS,
+    PAIRED_ARMS,
+    WORKLOADS,
+    methods_for,
+    study_arms,
+)
 
 # The earlier audit calls its fixed scoring profiles by the original study host.
 # native.cpp selects scale and switch span by workload, even on the other CPU.
@@ -94,21 +102,59 @@ def branch_diagnostics(rows, profile, stress):
     return result
 
 
-def check_session(root, work, n, arms=ARMS):
-    """Replay each attempt, compare stored verdicts and gate each variant on its own A/A."""
+def cycle_diagnostics(rows, profile, stress_tail=False):
+    """Compare untrimmed cycle totals with the existing vote without changing it."""
+    accepted = [r for r in rows if r[1] is not None]
+    if not accepted:
+        return {}
+    events = np.stack([r[2] for r in accepted])
+    signs = np.stack([r[3] for r in accepted])
+    complete = mask(events)
+    a = complete & (signs < 0)
+    b = complete & (signs > 0)
+    if not np.array_equal(a.sum(axis=(1, 2)), b.sum(axis=(1, 2))):
+        raise ValueError("unequal A/B coverage")
+    cycles = events[..., 0]
+    total_a = np.sum(cycles, where=a, axis=(1, 2))
+    total_b = np.sum(cycles, where=b, axis=(1, 2))
+    result = {"total_change_pct": float(np.median(100 * (total_b - total_a) / total_a))}
+    if stress_tail:
+        # Apply identical costs to the same eligible B windows for both estimates.
+        changed = perturb(events, signs, "tail")
+        added = np.sum(changed[..., 0] - cycles, where=b, axis=(1, 2))
+        result["tail_total_pct"] = float(np.median(100 * added / total_b))
+        votes = np.array([r[1] for r in accepted])
+        shifted = evaluate(changed, signs, profile)
+        result["tail_vote_pct"] = float(
+            np.median(100 * (shifted - votes) / (100 + votes))
+        )
+    return result
+
+
+def verified_conditions(root, work, n, arms):
+    """Yield each condition after checking the recorded votes and decisions."""
     path = root / work / f"session-{n}.jsonl"
     profile = PROFILE[work]
     groups = read_session(path.read_bytes(), profile, n, methods_for(arms))
     recorded = json.loads(path.with_suffix(".json").read_text())
     if set(recorded) != {f"{method}/{case}" for method, case in groups}:
         raise ValueError("missing or unexpected condition")
-    results = {}
     for (method, case), rows in groups.items():
         record, stress, _ = inspect(
             profile, n, method, case, rows, recorded[f"{method}/{case}"]
         )
-        if arms == PAIRED_ARMS and case == 10000:
+        yield method, case, rows, record, stress
+
+
+def check_session(root, work, n, arms=ARMS):
+    """Replay each attempt, compare stored verdicts and gate each variant on its own A/A."""
+    profile = PROFILE[work]
+    results = {}
+    for method, case, rows, record, stress in verified_conditions(root, work, n, arms):
+        if arms in (PAIRED_ARMS, DIRECT_ARMS, CROSSOVER_ARMS) and case == 10000:
             record.update(branch_diagnostics(rows, profile, stress))
+        if arms == CROSSOVER_ARMS:
+            record.update(cycle_diagnostics(rows, profile, stress_tail=case == 10000))
         results[method, case] = record
     for mode in arms:
         aa = results[mode, 10000]
@@ -154,7 +200,7 @@ def check_session(root, work, n, arms=ARMS):
         for field in ("instructions", "branch_misses", "cache_misses"):
             row["extra_delta_" + field] = ab.get("delta_" + field)
             row["positive_delta_" + field] = positive.get("delta_" + field)
-        if arms == PAIRED_ARMS:
+        if arms in (PAIRED_ARMS, DIRECT_ARMS, CROSSOVER_ARMS):
             for key in (
                 "aa_miss_r",
                 "aa_abs_miss_delta",
@@ -165,6 +211,11 @@ def check_session(root, work, n, arms=ARMS):
                 *(f"phase_{i}_pct" for i in range(8)),
             ):
                 row[key] = aa.get(key)
+        if arms == CROSSOVER_ARMS:
+            for label, record in (("aa", aa), ("ab", ab), ("positive", positive)):
+                row[label + "_total_change_pct"] = record.get("total_change_pct")
+            for field in ("tail_vote_pct", "tail_total_pct"):
+                row[field] = aa.get(field)
         yield row
 
 
@@ -206,10 +257,9 @@ def summary(rows, arms=ARMS):
 def main():
     """Recompute both machines using the same experiment selection as the driver."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--paired", action="store_true", help="audit control, buffered and paired"
-    )
-    arms = PAIRED_ARMS if parser.parse_args().paired else ARMS
+    study_arms(parser)
+    args = parser.parse_args()
+    arms = args.arms
     if not __debug__:
         raise RuntimeError("audit requires assertions")
     rows = []

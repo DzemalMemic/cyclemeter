@@ -282,7 +282,42 @@ For the optional `trimmed_cycle_groups_percent`, convert each valid group change
 return `100 * expm1(mean of the remaining logs)`. Below ten valid groups the estimator
 uses the log median. A uniform relative slowdown moves all log ratios together. A rare
 stall may barely affect either center. Inspect the raw records, tails and rejected counts
-separately when investigating intermittent regressions.
+separately when investigating intermittent regressions. In the experimental
+[direct-call study](benchmarks/execution-variance/direct/README.md#would-lower-percentiles-help),
+adding lower percentiles to the central estimate roughly halved its response to
+delays confined to the slowest eighth of B windows. That diagnostic stays outside
+the CLI decision path.
+
+The [crossover study](benchmarks/execution-variance/crossover/README.md#where-would-an-intermittent-regression-show-up)
+reports the change in total cycles alongside the typical change. The totals give
+slow windows their full cost within each eligible process. A gap between these
+two estimates is a reason to inspect the distribution and the individual slow
+windows. This extra readout is specific to the benchmark audit. It never upgrades
+an `INCONCLUSIVE` result.
+
+The [worst-session study](benchmarks/execution-variance/walsh/README.md)
+compares the same crossover samples with an exploratory signed-rank interval.
+It estimates the Hodges–Lehmann pseudomedian of process log ratios and converts
+it back to a percentage. This calculation assumes independent, symmetric log
+changes. The interval can narrow while delays in the slowest windows remain
+hard to see. Check the untrimmed totals alongside it. The diagnostic has no
+effect on the CLI verdict.
+
+The [intermittent regression study](benchmarks/execution-variance/intermittent/README.md)
+adds three ways to look for costs that a typical change can hide. Compare the
+untrimmed sums and largest windows first. Then check the most expensive eighth
+of A and B separately. For periodic work, inspect all eight group offsets.
+Each view has its own A/A control. A visible increase can still be
+`INCONCLUSIVE` if its interval includes zero. These are offline benchmark
+diagnostics. They add no instrumentation to the application.
+
+The [slow-window spacing study](benchmarks/execution-variance/spacing/README.md)
+checks whether the gap between neighboring ranks grows in the slowest quarter.
+`WIDER` means the gap grew relative to A. This can happen when the faster
+windows get faster. Check the absolute cost of the slowest eighth and the
+cycle sums before interpreting a warning. A uniform regression leaves the
+spacing unchanged, so the primary A/B interval still matters. These labels
+appear only in the offline study.
 
 When adaptive center selection is enabled, the experimental A/A pilot selects the window length first. For lengths 1 and 4, the
 same pilot records are replayed through the second estimator. At least nine of ten

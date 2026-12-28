@@ -39,3 +39,21 @@ def evaluate(d, s, h):
         effect += t / (1 + (z / (scale * 0.35 * 2 ** (i // 3))) ** 2)
     step = np.nansum(z * np.maximum(effect, 0), axis=1) / np.isfinite(x).sum(axis=1)
     return 100 * np.expm1(m[:, 0] + np.clip(step, -scale * 0.25, scale * 0.25))
+
+
+def perturb(events, signs, phase):
+    """Slow either every eighth group or the slowest eighth of eligible B windows."""
+    selected = mask(events) & (signs > 0)
+    if phase == "tail":
+        for valid, counts in zip(selected, events[..., 0]):
+            slots = np.flatnonzero(valid)
+            slowest = np.argsort(counts.flat[slots], kind="stable")[
+                -((len(slots) + 7) // 8) :
+            ]
+            valid[:] = False
+            valid.flat[slots[slowest]] = True
+    else:
+        selected &= np.arange(48)[None, :, None] % 8 == phase
+    changed = events.copy()
+    changed[..., 0][selected] *= 1.0008
+    return changed

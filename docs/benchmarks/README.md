@@ -3,6 +3,25 @@
 [How the estimators work](../short-operations.md) explains batch costs and adaptive A/A calibration.
 The [measurement guide](../measurement-guide.md) connects the experiments to the library and CLI.
 
+[Slow-window spacing](execution-variance/spacing/README.md) checks 96 rank
+boundaries for abrupt changes alongside absolute cycle costs. It compares
+abrupt, gradual, isolated and uniform delays on both CPUs.
+
+[Intermittent regressions](execution-variance/intermittent/README.md) shows
+how a change in one group out of eight can disappear in an overall estimate.
+It reports the cost of the slowest eighth, untrimmed cycle counts and each
+group position alongside uniform ±0.01% replays.
+
+[Worst-session sensitivity](execution-variance/walsh/README.md) compares the
+primary sign interval and a signed-rank diagnostic on identical process
+votes. It separates exact ±0.01% replays from physical changes.
+
+[Crossover schedules](execution-variance/crossover/README.md) tests when to reverse
+A and B and compares the robust estimate with untrimmed cycle totals.
+
+[Direct calls](execution-variance/direct/README.md) compares the same workloads with
+and without the dispatcher and tests sensitivity to delays in slow windows.
+
 [Branch misses and pair preparation](execution-variance/paired/README.md) compares three
 four-counter variants on the same branch and memory workloads. The [warm-up study](execution-variance/residency/README.md)
 isolates the effect of delaying validation. [Two-event tuning](tuning/README.md)

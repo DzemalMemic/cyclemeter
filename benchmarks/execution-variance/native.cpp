@@ -289,7 +289,7 @@ struct Checks
 };
 /// Measures one group of 16 windows in spans, wrapping each span with a SwitchGuard, and masks out any span
 /// rejected because a context switch occurred inside.
-template <bool Buffered>
+template <bool Buffered, void (WorkloadState::*Direct)(unsigned) const = nullptr>
 std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& order,
                            const std::array<unsigned, 2>& rounds, unsigned span, bool regression, Events& row,
                            Checks& checks, bool fixed, bool probe, bool paired)
@@ -320,7 +320,11 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
             const unsigned count = rounds[order[index]];
             cyclemeter::Measurement start{};
             cyclemeter::detail::capture_before_block(group, start);
-            work_window(kind, workload, count);
+            // Resolve the one-call workload before the group, outside both counter boundaries.
+            if constexpr (Direct != nullptr)
+                (workload.*Direct)(count);
+            else
+                work_window(kind, workload, count);
             const auto sample = cyclemeter::detail::capture_after_block(
                 start, cyclemeter::detail::timestamp_after_block(), group);
             if constexpr (Buffered)
@@ -358,11 +362,15 @@ try
         return 2;
     const std::string_view mode(argv[1]);
     const bool paired = mode == "paired";
-    const bool buffered = mode == "buffered" || paired;
+    const bool direct = mode == "direct";
+    const bool crossover = mode == "crossover";
+    const bool buffered = mode == "buffered" || paired || direct || crossover;
     const bool late = mode == "late" || buffered;
     if (mode != "control" && mode != "fixed" && mode != "probe" && !late)
         return 2;
     const auto kind = workload_type(argv[2]);
+    if (direct && kind == Workload::arithmetic)
+        return 2;
     WorkloadState workload(kind, false, true);
     const bool positive = std::string_view(argv[5]) == "positive";
     if (!positive && std::string_view(argv[5]) != "regular")
@@ -397,7 +405,10 @@ try
         probes[i + (random() & 1U)] = mode == "probe";
     for (unsigned i = 0; i < orders.size(); ++i)
     {
-        const bool start = order_for(seed + i * 2654435761U).front();
+        // In each 24-group block use the original first orientation for 12
+        // groups, then exchange labels. Every slot sees both sides equally.
+        const unsigned anchor = crossover ? i - i % 24 : i;
+        const bool start = order_for(seed + anchor * 2654435761U).front() != (crossover && i % 24 >= 12);
         for (unsigned j = 0; j < kWindows; ++j)
             orders[i][j] = start ^ (j & 1U) ^ (j >= 8);
     }
@@ -411,7 +422,10 @@ try
             throw std::runtime_error("missing thread context");
         warm_up();
     }
-    const auto capture = buffered ? capture_group<true> : capture_group<false>;
+    auto capture = buffered ? capture_group<true> : capture_group<false>;
+    if (direct)
+        capture = kind == Workload::branch ? capture_group<true, &WorkloadState::branch>
+                                           : capture_group<true, &WorkloadState::memory>;
     for (unsigned g = 0; g < 48; ++g)
     {
         rejected[g] = capture(kind, workload, orders[g], rounds, span, positive, events[g], checks,

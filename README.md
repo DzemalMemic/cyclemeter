@@ -92,6 +92,86 @@ Cyclemeter-only runs used separate sessions. Rankings apply to the stated compar
 | LLVM instrumentation | An optional compiler pass inserts region hooks. The benchmark includes a manual control and an uninstrumented baseline. | [Compiler results](docs/benchmarks/compiler-instrumentation/README.md) |
 | Statistical reliability | The CLI checks A/A before A/B, accounts for planned checks and retains INCONCLUSIVE when the evidence is insufficient. | [Decision rules](docs/measurement-guide.md#decide-whether-a-change-is-real) |
 
+### Where did the slowest windows change?
+
+The [spacing scan](docs/benchmarks/execution-variance/spacing/README.md) checks
+96 boundaries in the slowest quarter. In six new crossover sessions per CPU,
+we simulated a 0.08% delay in the slowest eighth of B windows, adding about
+0.01% to total cycles. The gap widened at the expected boundary in **6/6**
+sessions on both Intel branching and AMD memory. The absolute cost increase
+for that eighth was conclusive in **0/6** and **6/6** respectively.
+
+A gradual delay of similar total cost escaped both checks on Intel branching.
+A wider gap can also arise when faster windows improve. The offline `WIDER`
+label never changes an `INCONCLUSIVE` verdict.
+
+![Slow-window costs and spacing changes across six sessions](docs/benchmarks/execution-variance/spacing/spacing.png)
+
+### Can we see a regression that only affects some windows?
+
+In [six fresh sessions per CPU](docs/benchmarks/execution-variance/intermittent/README.md),
+a new offline estimate resolved both uniform ±0.01% replays in **3/6** AMD
+memory sessions, up from **2/6** with the previous signed-rank estimate.
+Intel branching stayed at **0/6**. Adding one real step remained
+`INCONCLUSIVE` in all six crossover sessions on both targets.
+
+A separate check found a simulated 0.08% delay in every eighth group at all
+eight offsets on both targets. When the delay affected only the slowest eighth
+of windows, the slow-window check detected it in **6/6** AMD memory sessions
+and **0/6** Intel branching sessions. The primary verdict is unchanged.
+
+![Uniform and intermittent changes across six crossover sessions](docs/benchmarks/execution-variance/intermittent/intervals.png)
+
+### Can we resolve 0.01% in the worst session?
+
+In [six new sessions on each CPU](docs/benchmarks/execution-variance/walsh/README.md),
+an offline signed-rank calculation narrowed the widest A/A interval by **19.9%
+on Intel branching** and **21.4% on AMD memory**. Both calculations used the
+same 18 seconds of crossover data per condition.
+
+On AMD memory the diagnostic resolved both ±0.01% replays in **3/6** sessions,
+up from **1/6** with the primary method. Intel branching stayed at **0/6**.
+On hardware, adding one iteration remained `INCONCLUSIVE` in every primary
+comparison on these two targets. The diagnostic also understated delays in
+slow windows, so it remains outside the CLI decision path.
+
+![Boundary for resolving both replay directions in each crossover session](docs/benchmarks/execution-variance/walsh/intervals.png)
+
+[Primary results](docs/benchmarks/execution-variance/walsh/sessions.csv) ·
+[Signed-rank estimates](docs/benchmarks/execution-variance/walsh/walsh.csv) ·
+[Slow-window checks](docs/benchmarks/execution-variance/walsh/README.md#could-the-estimate-hide-a-regression)
+
+### Does reversing A and B in blocks improve detection?
+
+[Six sessions on each host](docs/benchmarks/execution-variance/crossover/README.md)
+compared two schedules with the same 18 seconds per condition. On AMD memory,
+the new order narrowed the median A/A interval by **10.4%**. Exact +0.01% replays
+went from 3/6 to 4/6 detections. Intel branching went from 0/6 to 1/6.
+The hardest session on each target still needed a larger shift than with buffered capture.
+The schedule remains experimental.
+The audit also shows untrimmed cycle totals to expose delays in slow windows.
+Unresolved comparisons remain `INCONCLUSIVE`.
+
+![Six adjusted intervals per schedule for branching and memory](docs/benchmarks/execution-variance/crossover/intervals.png)
+
+[All sessions](docs/benchmarks/execution-variance/crossover/sessions.csv) ·
+[Intermittent regressions](docs/benchmarks/execution-variance/crossover/README.md#where-would-an-intermittent-regression-show-up)
+
+### Does a direct call improve sensitivity?
+
+In [six earlier sessions on each CPU](docs/benchmarks/execution-variance/direct/README.md),
+removing the benchmark dispatcher saved 23 retired instructions per branch window
+and 25 per memory window. With 18 seconds per condition, Intel branching resolved
+**0/6** exact +0.01% replays with either path. AMD memory resolved **1/6** with
+direct calls and **3/6** with buffered dispatch. Both paths resolved both signs
+in 6/6 on AMD branching and Intel memory. All 48 larger controls were detected.
+Unresolved comparisons remain `INCONCLUSIVE`.
+
+![Buffered and direct A/A intervals over six sessions](docs/benchmarks/execution-variance/direct/intervals.png)
+
+[Session data](docs/benchmarks/execution-variance/direct/sessions.csv) ·
+[Why lower percentiles can hide stalls](docs/benchmarks/execution-variance/direct/README.md#would-lower-percentiles-help)
+
 ### Can branch preparation resolve a 0.01% change?
 
 In a separate [four-counter experiment](docs/benchmarks/execution-variance/paired/README.md),

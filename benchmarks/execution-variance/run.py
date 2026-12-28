@@ -50,6 +50,11 @@ def observe(mode, work, case, seed):
     pattern = 0x55AA
     if any(x not in (pattern, pattern ^ 65535) for x in labels):
         raise ValueError("bad label sequence")
+    if schedule == "crossover":
+        for i, label in enumerate(labels):
+            anchor = labels[i - i % 24]
+            if label != (anchor if i % 24 < 12 else anchor ^ 65535):
+                raise ValueError("bad crossover order")
     calls, backend, preludes, total, value = p.stdout[size:].split()
     expected = 96 if work == "branch" else 384
     if backend != b"ring":
@@ -62,6 +67,8 @@ def observe(mode, work, case, seed):
             "probe": 24,
             "late": 0,
             "buffered": 0,
+            "direct": 0,
+            "crossover": 0,
             "paired": 384,
         }[schedule]
     ):

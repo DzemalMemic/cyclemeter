@@ -45,6 +45,10 @@ def unpack(raw, mode, seed, host):
     labels = ((arr["labels"][:, None] >> np.arange(16)) & 1).astype(bool)
     toggles = (np.arange(16) % 2 == 1) ^ (np.arange(16) >= 8)
     assert np.array_equal(labels, labels[:, :1] ^ toggles)
+    if mode == "crossover":
+        blocks = labels.reshape(2, 24, 16)
+        assert (blocks[:, :12] == blocks[:, :1]).all()
+        assert (blocks[:, 12:] != blocks[:, :1]).all()
     expected = np.zeros(48, dtype=np.uint8)
     if mode in ("probe", "control"):
         draws = np.random.RandomState(seed ^ 0x51A5B171).randint(
@@ -103,13 +107,22 @@ def read_session(data, host, n, arms=None):
                     "probe": 24,
                     "late": 0,
                     "buffered": 0,
+                    "direct": 0,
+                    "crossover": 0,
                     "paired": 384,
                 }[mode]
             )
             d, s, assignment, lost = unpack(raw, mode, seed, host)
             span = 16 if host == "intel" else 4
             assert isinstance(marker[4], int) and 0 <= lost // span <= marker[4] < 4096
-            assert np.array_equal(schedules.setdefault(c, s), s)
+            # Only the two anchor groups are shared with the buffered order.
+            if "crossover" in arms:
+                anchors = s[::24]
+                assert np.array_equal(
+                    schedules.setdefault((c, "anchors"), anchors), anchors
+                )
+            key_schedule = (c, mode == "crossover")
+            assert np.array_equal(schedules.setdefault(key_schedule, s), s)
             rows[key].append((t, v, d, s, assignment, lost, marker[4]))
             elapsed[key] += t
     assert next(stream, None) is None

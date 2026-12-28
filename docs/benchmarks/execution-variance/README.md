@@ -1,6 +1,6 @@
 # Cyclemeter | Can a fixed sequence before capture reduce execution noise?
 
-[Follow-up on warm-up timing and buffered capture on both CPUs](residency/README.md) · [Branch misses and pair preparation](paired/README.md)
+[Slow-window spacing](spacing/README.md) · [Intermittent regressions](intermittent/README.md) · [Worst-session sensitivity](walsh/README.md) · [Crossover schedules and untrimmed totals](crossover/README.md) · [Direct calls and slow windows](direct/README.md) · [Follow-up on warm-up timing and buffered capture on both CPUs](residency/README.md) · [Branch misses and pair preparation](paired/README.md)
 
 [HTML charts and all session decisions](results/variance.html) · [Earlier experiments and before/after comparisons](history/README.md) · [Session measurements](results/sessions.csv) · [Summary](results/summary.csv) · [Original plan](plan.txt)
 
