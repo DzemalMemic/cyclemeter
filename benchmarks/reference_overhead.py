@@ -18,6 +18,8 @@ TOOLS = ("plain", "Cyclemeter", "perf", "LIKWID")
 ROUNDS = (10, 100, 1000)
 
 
+# Runs the benchmark under perf stat with a control pipe pair so counters only cover the workload
+# window, validates both counters, and returns the elapsed wall time printed by the benchmark.
 def perf_wall_time(command):
     with ExitStack() as stack:
         control, writer = os.pipe()
@@ -56,6 +58,9 @@ def perf_wall_time(command):
     return float(result.stdout)
 
 
+# Dispatches one wall-time sample to the plain, Cyclemeter, perf, or LIKWID path, parses the
+# per-batch nanoseconds printed in each tool's own output format, and checks Cyclemeter kept its
+# RDPMC window clean.
 def wall_time(options, tool, rounds):
     if tool == "LIKWID":
         return reference.measure(options, tool, rounds, 1)["wall_ns"]
@@ -82,6 +87,9 @@ def wall_time(options, tool, rounds):
     raise ValueError("missing Cyclemeter wall time")
 
 
+# Choose and pin the CPU. At each round count, run one unrecorded warm-up per tool before measuring
+# every ordering. Save nanoseconds per block as JSON. Return 2 on handled subprocess or value
+# errors.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("benchmark", type=Path)

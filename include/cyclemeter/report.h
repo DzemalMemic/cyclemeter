@@ -2,6 +2,7 @@
 
 #include <cyclemeter/cyclemeter.h>
 
+#include <chrono>
 #include <cstdint>
 #include <iosfwd>
 #include <optional>
@@ -11,7 +12,8 @@
 
 namespace cyclemeter
 {
-/// How a thread reads its hardware counters.
+/// Distinguish user-space reads, system calls and unavailable counters so the report can identify the
+/// measurement path independently of event values.
 enum class CounterAccess
 {
     unavailable,  ///< the kernel offers no counters here; only latency is measured
@@ -22,6 +24,8 @@ enum class CounterAccess
 /// The name of an event in reports: "cycles", "branch_misses", "data_tlb_misses", ...
 std::string_view name_of(HardwareEvent event) noexcept;
 
+/// All values use the event's unit per measured block or batch. Check samples before using a value.
+/// Zero samples means no readings. A positive sample count with mean zero is a measured result.
 struct RangeSummary
 {
     std::uint64_t samples = 0;
@@ -30,7 +34,9 @@ struct RangeSummary
     double maximum = 0;
 };
 
-/// Percentiles use all retained values when they fit, otherwise a histogram with 32 buckets per octave.
+/// Values are in nanoseconds for latency and counts for cycles. Exact percentiles use one-based
+/// rank ceil(p * samples), so the median of an even population is its lower middle value.
+/// If any values do not fit, percentiles use the histogram of the full population.
 struct DistributionSummary
 {
     std::uint64_t samples = 0;
@@ -49,6 +55,8 @@ struct DistributionSummary
     double median_high = 0;
 };
 
+/// Pair the event identifier with its measured range so clients can look up counts without relying on slot
+/// order.
 struct EventSummary
 {
     HardwareEvent event = HardwareEvent::cycles;
@@ -64,17 +72,24 @@ struct BenchmarkDiagnostics
     double after_cycles = 0;
     double minimum_reliable_cycles = 0;
 
+    /// Set minimum_reliable_cycles to 20 * max(1, before.p90, after.p90) for a 5% overhead budget. If
+    /// either window has fewer than 100 samples, set the threshold to zero.
     void calibrate(const DistributionSummary& before, const DistributionSummary& after);
 };
 
+/// Pool one named region across workers and retain exclusion counts so readers can distinguish missing
+/// readings from measured zeros.
 struct RegionReport
 {
     /// The statistics of one event. They have no samples when the event was not chosen in Options::events or
     /// cannot be counted on this machine.
     RangeSummary event(HardwareEvent wanted) const noexcept;
+    /// Search the separate kernel-only ranges for this event. A zero sample count means no usable readings
+    /// in that scope.
     RangeSummary kernel_event(HardwareEvent wanted) const noexcept;
 
-    /// A diagnostic for repeatable workloads, not a confidence level or a guarantee of accuracy.
+    /// Classify the region by the first failed completeness, resolution or stability check to help diagnose
+    /// repeated workloads. This diagnostic gives no statistical confidence level.
     std::string_view quality() const noexcept;
 
     std::string name;
@@ -94,7 +109,8 @@ struct RegionReport
     /// Every chosen event, cycles included, in the order of Options::events.
     std::vector<EventSummary> events;
 
-    /// Latency of all measured executions, including those excluded by the interrupt filter.
+    /// Valid times before exclusion, including interrupted and incomplete samples.
+    /// Skipped calls and backward timestamps contribute to neither latency distribution.
     DistributionSummary all_latency_ns;
 
     /// A sample can contribute to more than one reason.
@@ -104,10 +120,12 @@ struct RegionReport
     std::uint64_t counter_coverage_gaps = 0;
     std::uint64_t invalid_timestamps = 0;
 
-    /// Executions admitted by the interrupt filter, including those with unavailable counters or timestamps.
+    /// Denominator for each event's coverage. An accepted execution can lack a valid time,
+    /// counter values, or both. Add discarded_samples to count published measurement attempts.
     std::uint64_t counter_eligible_samples = 0;
     DistributionSummary kernel_cycles;
     std::vector<EventSummary> kernel_events;
+    /// Actual exclusions, counting each sample once even if several reasons apply.
     std::uint64_t discarded_samples = 0;
     /// Operations in one measured batch, or zero for mixed or incomplete batches. Values remain per batch.
     std::uint32_t operations_per_sample = 1;
@@ -116,7 +134,8 @@ struct RegionReport
     std::optional<BenchmarkDiagnostics> benchmark = std::nullopt;
 };
 
-/// What one begin/end pair costs by itself. It is measured once per thread and subtracted from every sample.
+/// Selected fields from the first worker's empty-pair calibration. Each worker applies its own
+/// estimates before aggregation. The caller should not subtract these values again.
 struct InstrumentCostSummary
 {
     double latency_ns = 0;
@@ -126,6 +145,8 @@ struct InstrumentCostSummary
     std::uint64_t kernel_instructions = 0;
 };
 
+/// Keep the accumulated sample count separate from current availability. A worker can lose access after
+/// recording valid data.
 struct WorkerEventReport
 {
     HardwareEvent event;
@@ -133,6 +154,8 @@ struct WorkerEventReport
     bool available;
 };
 
+/// Attribute eligible calls and actual event counts to one worker and region so low coverage cannot hide in
+/// a process total.
 struct WorkerRegionReport
 {
     std::string name;
@@ -184,12 +207,16 @@ struct Environment
     std::uint64_t measured_threads = 0;
     std::uint64_t threads_without_counters = 0;
 
+    /// Maximum exact values per region and distribution on each worker and again after merging.
+    /// Zero selects histograms only. Check percentiles_exact on each reported distribution.
     std::uint32_t exact_samples_per_region = 0;
     /// Live measuring threads and threads that finished since the last reset.
     std::vector<WorkerCounterReport> worker_counters;
     std::vector<HardwareEvent> kernel_events;
 };
 
+/// Own one environment description and the merged region summaries so both writers can render the same
+/// collection.
 struct Report
 {
     Environment environment;
@@ -200,6 +227,26 @@ struct Report
 /// Threads may keep recording. The snapshots need not describe the same instant across threads or regions.
 Report collect_report();
 
+/// Poll from one telemetry thread. Returns cumulative snapshots at most once
+/// per interval, starting with the first poll. No background worker or implicit reset.
+class PeriodicReporter
+{
+public:
+    using Clock = std::chrono::steady_clock;
+    /// A nonpositive interval throws std::invalid_argument.
+    explicit PeriodicReporter(Clock::duration interval);
+    /// Returns nullopt before the next deadline or if that deadline would overflow.
+    /// A late poll collects once and starts the next interval at now.
+    std::optional<Report> poll(Clock::time_point now = Clock::now());
+
+private:
+    Clock::duration m_interval;
+    std::optional<Clock::time_point> m_last;
+};
+
+/// Render a previously collected snapshot. Neither writer polls workers or flushes recorders.
 void write_text_report(std::ostream& out, const Report& report);
+/// Serialize this snapshot as one schema version 2 JSON document. Use a separate stream for diagnostics
+/// read by humans.
 void write_json_report(std::ostream& out, const Report& report);
 }  // namespace cyclemeter

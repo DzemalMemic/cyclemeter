@@ -18,12 +18,15 @@ namespace cyclemeter::detail
 {
 namespace
 {
+/// Check the worker's current backend so a group lost after setup is counted as unavailable.
 bool has_no_counters(const ThreadContext& thread) noexcept
 {
     return thread.counters().access() == CounterAccess::unavailable;
 }
 }  // namespace
 
+/// Keep one registry alive through static teardown so late worker destructors can still detach safely from
+/// it.
 Registry& Registry::instance() noexcept
 {
     // Never destroyed: threads may still be measuring while static objects are torn down.
@@ -31,6 +34,8 @@ Registry& Registry::instance() noexcept
     return *registry;
 }
 
+/// Reserve the two calibration indices before user regions and register fork handlers on platforms that
+/// support them.
 Registry::Registry()
     : m_counting{EventList(Options{}.events), Options{}.count_kernel_mode}
 {
@@ -42,10 +47,15 @@ Registry::Registry()
 #endif
 }
 
+/// Acquire the registry mutex on the forking thread to prevent the child inheriting it locked by a vanished
+/// worker.
 void Registry::lock_before_fork() noexcept { instance().m_mutex.lock(); }
 
+/// Release the pre-fork guard in the parent without disturbing its worker list or collected samples.
 void Registry::unlock_in_parent_after_fork() noexcept { instance().m_mutex.unlock(); }
 
+/// Abandon inherited counters, retain only the calling worker, then reopen and recalibrate outside the
+/// registry lock.
 void Registry::continue_in_forked_child() noexcept
 {
     Registry& registry = instance();
@@ -77,6 +87,8 @@ void Registry::continue_in_forked_child() noexcept
     }
 }
 
+/// Intern a copied label under the registry mutex. Flag first-time registration as setup work inside an
+/// open observation.
 Region& Registry::region(std::string_view name)
 {
     const auto guard = lock();
@@ -93,6 +105,8 @@ Region& Registry::region(std::string_view name)
     return created;
 }
 
+/// Reject an incompatible counting layout after initialization so existing worker tables retain the same
+/// interpretation.
 void Registry::choose_counting(const CountingChoice& choice)
 {
     const auto guard = lock();
@@ -104,6 +118,8 @@ void Registry::choose_counting(const CountingChoice& choice)
     m_counting = choice;
 }
 
+/// Freeze the counting choice under lock and return the snapshot used for this new worker's storage and
+/// counters.
 CountingChoice Registry::counting_for_measuring_thread()
 {
     const auto guard = lock();
@@ -111,12 +127,14 @@ CountingChoice Registry::counting_for_measuring_thread()
     return m_counting;
 }
 
+/// Copy the current layout for a reader without making a report-only call freeze future configuration.
 CountingChoice Registry::counting()
 {
     const auto guard = lock();
     return m_counting;
 }
 
+/// Assign a worker ID under lock and preserve the first calibrated profile for the environment summary.
 void Registry::attach(ThreadContext& thread)
 {
     const auto guard = lock();
@@ -126,6 +144,8 @@ void Registry::attach(ThreadContext& thread)
         m_instrument_profile = thread.instrument_profile();
 }
 
+/// Remove a departing worker and retain current-generation results under the same lock so collectors cannot
+/// merge it twice.
 void Registry::detach(ThreadContext& thread) noexcept
 {
     const auto guard = lock();
@@ -139,6 +159,8 @@ void Registry::detach(ThreadContext& thread) noexcept
     }
 }
 
+/// Combine finished totals with live worker copies, emitting empty user regions in registration order and
+/// excluding calibration indices.
 std::vector<RegionTotals> Registry::merged_samples(std::vector<WorkerCounterReport>& workers)
 {
     const auto guard = lock();
@@ -164,6 +186,8 @@ std::vector<RegionTotals> Registry::merged_samples(std::vector<WorkerCounterRepo
     return totals;
 }
 
+/// Drop completed worker data and advance the generation. Each live worker can then clear its own storage
+/// before reuse.
 void Registry::forget_samples()
 {
     const auto guard = lock();
@@ -172,17 +196,21 @@ void Registry::forget_samples()
     m_samples_generation.fetch_add(1, std::memory_order_relaxed);
 }
 
+/// Return a protected copy of the first worker's profile, or no profile if no worker has attached.
 std::optional<InstrumentProfile> Registry::instrument_profile()
 {
     const auto guard = lock();
     return m_instrument_profile;
 }
 
+/// Add current live worker availability to retained lifetime counts to report how many threads lacked
+/// counters.
 ThreadCounts Registry::thread_counts()
 {
     const auto guard = lock();
     ThreadCounts counts = m_finished_threads;
     counts.measured += m_threads.size();
+    // Identify attached workers without counters so they can be added to the finished-worker total.
     counts.without_counters += static_cast<std::uint64_t>(
         std::count_if(m_threads.begin(), m_threads.end(),
                       [](const ThreadContext* thread) { return has_no_counters(*thread); }));

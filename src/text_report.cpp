@@ -13,7 +13,8 @@ namespace
 constexpr int kLabelWidth = 24;
 constexpr int kValueWidth = 11;
 
-/// 1234567.25 with one decimal becomes "1,234,567.3".
+/// Format a fixed number of decimal places and group integer digits in threes to make large measurements
+/// easier to scan.
 std::string grouped(double value, int decimals = 0)
 {
     char digits[64];
@@ -27,9 +28,11 @@ std::string grouped(double value, int decimals = 0)
     return text;
 }
 
+/// Send integer counts through the same grouping routine with zero decimal places for consistent report
+/// columns.
 std::string grouped(std::uint64_t value) { return grouped(static_cast<double>(value)); }
 
-/// "branch_misses" becomes "branch misses".
+/// Replace underscores in the event's public name with spaces for a human-readable label.
 std::string label_of(HardwareEvent event)
 {
     std::string label(name_of(event));
@@ -37,6 +40,7 @@ std::string label_of(HardwareEvent event)
     return label;
 }
 
+/// Describe the actual counter read path so a latency-only run is recognizable in the report header.
 const char* describe(CounterAccess access)
 {
     switch (access)
@@ -65,22 +69,29 @@ const char* describe_counted_modes(const Environment& environment)
                                              : ", user mode";
 }
 
+/// Build one aligned row in the output stream. Its lifetime supplies the final newline even when a writer
+/// returns early.
 class Line
 {
 public:
+    /// Start the row with a left-aligned label and switch to right alignment for the numeric fields.
     Line(std::ostream& out, const std::string& label)
         : m_out(out)
     {
         m_out << "    " << std::left << std::setw(kLabelWidth) << label << std::right;
     }
+    /// Finish the row when its local builder goes out of scope, including paths with no data.
     ~Line() { m_out << '\n'; }
 
+    /// Append a named value in a fixed-width column and return the row so callers can chain fields.
     Line& field(const char* name, const std::string& value)
     {
         m_out << "  " << name << ' ' << std::setw(kValueWidth) << value;
         return *this;
     }
 
+    /// Append free-form context without forcing it into a numeric column and keep the row available for
+    /// more fields.
     Line& note(const std::string& text)
     {
         m_out << "  " << text;
@@ -91,6 +102,8 @@ private:
     std::ostream& m_out;
 };
 
+/// Print the range and percentiles or mark missing samples. Include exact-only diagnostics and the median
+/// interval when available.
 void write_distribution(std::ostream& out, const std::string& label, const DistributionSummary& summary)
 {
     Line line(out, label);
@@ -118,6 +131,8 @@ void write_distribution(std::ostream& out, const std::string& label, const Distr
 /// other event was not measured.
 std::string relation_to_other_events(const RegionReport& region, const EventSummary& summary)
 {
+    // Divide the event mean by the related total mean and format the percentage only for a positive
+    // denominator.
     const auto share_of = [&](HardwareEvent whole, const char* whole_name) -> std::string
     {
         const double total = region.event(whole).mean;
@@ -142,6 +157,7 @@ std::string relation_to_other_events(const RegionReport& region, const EventSumm
     }
 }
 
+/// Print an event's range, identifying kernel-only rows and limiting derived ratios to regular events.
 void write_event(std::ostream& out, const RegionReport& region, const EventSummary& summary,
                  bool kernel_only = false)
 {
@@ -163,6 +179,7 @@ void write_event(std::ostream& out, const RegionReport& region, const EventSumma
     }
 }
 
+/// Describe the clock, counter access and sampling policy before displaying numbers that depend on them.
 void write_environment(std::ostream& out, const Environment& environment)
 {
     out << "cyclemeter report\n";
@@ -208,6 +225,8 @@ void write_environment(std::ostream& out, const Environment& environment)
     out << " per measurement\n";
 }
 
+/// Group a region's quality, timing, counters and sample diagnostics so the reader can judge the reported
+/// values together.
 void write_region(std::ostream& out, const RegionReport& region, bool interrupted_samples_discarded)
 {
     out << '\n' << region.name << '\n';
@@ -277,6 +296,8 @@ void write_region(std::ostream& out, const RegionReport& region, bool interrupte
 }
 }  // namespace
 
+/// Write the environment once followed by the region rows to present the supplied snapshot without taking
+/// new measurements.
 void write_text_report(std::ostream& out, const Report& report)
 {
     const std::ios_base::fmtflags flags = out.flags();

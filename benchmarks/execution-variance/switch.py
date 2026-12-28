@@ -3,6 +3,8 @@
 from residual import estimate as estimate
 
 
+# Validate the mirrored schedule and swap the last two labels and counts in each quartet to obtain
+# ABBA or BAAB order for the independent sum check.
 def normalize(raw):
     lines = []
     for row in raw.splitlines():

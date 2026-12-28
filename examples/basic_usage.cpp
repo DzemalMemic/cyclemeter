@@ -10,6 +10,8 @@
 
 namespace
 {
+/// Widen before multiplying and accumulate a checksum to give the explicitly timed block a result the
+/// example can check.
 std::uint64_t sum_of_squares(const std::vector<std::uint32_t>& numbers)
 {
     std::uint64_t sum = 0;
@@ -19,6 +21,8 @@ std::uint64_t sum_of_squares(const std::vector<std::uint32_t>& numbers)
 }
 }  // namespace
 
+/// Measure arithmetic with explicit boundaries and vector reversal with a scope guard, then render the same
+/// snapshot as text or JSON.
 int main(int argument_count, char** arguments)
 {
     std::vector<std::uint32_t> numbers(4096);

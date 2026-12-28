@@ -1,3 +1,5 @@
+# Build standalone measurement drivers. Platform and dependency checks below limit the optional
+# comparison targets.
 add_executable(cyclemeter_instrument_benchmark instrument_benchmark.cpp)
 target_link_libraries(cyclemeter_instrument_benchmark PRIVATE cyclemeter::cyclemeter)
 # The benchmark also times the internal histogram on its own.
@@ -19,6 +21,7 @@ endif()
 if(CYCLEMETER_BUILD_LLVM_PASS AND NOT CYCLEMETER_DISABLE)
     foreach(mode baseline manual compiler)
         add_executable(cyclemeter_compiler_${mode} compiler_instrumentation.cpp)
+        # cyclemeter_enable_compiler_instrumentation links the runtime for the compiler variant.
         if(NOT mode STREQUAL "compiler")
             target_link_libraries(cyclemeter_compiler_${mode} PRIVATE cyclemeter::cyclemeter)
         endif()

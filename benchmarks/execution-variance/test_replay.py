@@ -8,6 +8,8 @@ from experiment import summarize
 from audit import probe_contrasts
 
 
+# Builds a base64 blob of 48 FORMAT groups with alternating label words and fixed event counts,
+# optionally marking some brackets rejected and leaving their events intact when corrupt is true.
 def encoded(rejected=0, corrupt=False):
     groups = np.zeros(48, dtype=FORMAT)
     groups["labels"][::2] = 0x55AA
@@ -21,7 +23,11 @@ def encoded(rejected=0, corrupt=False):
     return base64.b64encode(groups.tobytes())
 
 
+# Collects deterministic replay checks that exercise unpack, inspect, and probe_contrasts against
+# the four-counter fixture and its rejection, probe, and first-window edge cases.
 class Replays(unittest.TestCase):
+    # Check the lost-window count for whole rejected spans on AMD. Reject partial spans or nonzero
+    # rejected readings in the Intel fixture.
     def test_whole_bracket_is_discarded(self):
         self.assertEqual(unpack(encoded(15), "fixed", 42, "amd")[3], 16)
         for mode in ("control", "fixed"):
@@ -31,6 +37,8 @@ class Replays(unittest.TestCase):
         with self.assertRaises(AssertionError):
             unpack(encoded(15, True), "fixed", 42, "intel")
 
+    # Add 0.5% to cycle counts at slot six in assigned groups, then exclude a corrupted match and
+    # verify the remaining probe contrasts and matched-group total.
     def test_known_probe_cost_and_missing_group(self):
         assignment = np.tile([1, 0, 0, 1], (30, 12))
         data = np.ones((30, 48, 16, 4), float) * 1000
@@ -45,10 +53,14 @@ class Replays(unittest.TestCase):
         for row, expected in zip(out, [0, 0.5, 0, 0.5]):
             self.assertAlmostEqual(row["median_pct"], expected)
 
+    # Asserts that calling unpack with mode probe on a fixture whose rejected mask is empty raises
+    # because probe mode requires explicit per-group assignments.
     def test_reject_missing_probe_assignments(self):
         with self.assertRaises(AssertionError):
             unpack(encoded(), "probe", 42, "amd")
 
+    # Replays the same fixture with no added shift giving INCONCLUSIVE and with a uniform B slowdown
+    # giving DETECTED, verifying stress rows and negative replay flags for the null case.
     def test_zero_difference_and_uniform_b_slowdown(self):
         counts, signs, assignment, lost = unpack(encoded(), "fixed", 5489, "intel")
         for case in [10000, 10001]:
@@ -69,6 +81,9 @@ class Replays(unittest.TestCase):
                 self.assertAlmostEqual(stress[0]["response_pct"], 0.01)
                 self.assertEqual(len(stress), 9)
 
+    # Inflates the first window of counter A by one percent to show the first-window penalty
+    # surfaces as pair_0 only, leaving later pair statistics clean and keeping the verdict
+    # INCONCLUSIVE.
     def test_first_window_penalty_is_not_a_label_effect(self):
         d, s, assignment, lost = unpack(encoded(), "fixed", 5489, "intel")
         d[:, 0, 0] = 101000
@@ -79,6 +94,8 @@ class Replays(unittest.TestCase):
         self.assertAlmostEqual(output["pair_1"], 0.0)
         self.assertEqual(output["status"], "INCONCLUSIVE")
 
+    # Zeros counts in an accepted row and a rejected row, then checks pair count stays at 24,
+    # elapsed time still accumulates the rejected slot, and replay stays false.
     def test_incomplete_group_rejection_does_not_remove_cost(self):
         counts, signs, assignment, lost = unpack(encoded(), "fixed", 5489, "intel")
         counts[:4] = 0

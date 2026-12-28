@@ -2,6 +2,8 @@ set positional-arguments := true
 
 build_dir := "build"
 
+# List the available recipes when no task is specified so a new checkout can be explored without
+# starting a build.
 default:
     @just --list
 

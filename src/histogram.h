@@ -20,16 +20,22 @@ public:
     static constexpr std::uint64_t kBucketsPerOctave = std::uint64_t{1} << kPrecisionBits;
     static constexpr std::size_t kBucketCount = (64 - kPrecisionBits + 1) * kBucketsPerOctave;
 
+    /// Reserve a bounded exact prefix when requested. Zero capacity keeps only the fixed bucket array.
     explicit Histogram(std::uint32_t exact_capacity = 0);
 
+    /// Increment a bucket for every observation, including those retained exactly, so overflow can fall
+    /// back to the full distribution.
     void record(std::uint64_t value) noexcept
     {
         m_buckets[bucket_of(value)].add(1);
         if (m_exact_capacity != 0)
             record_exact(value);
     }
+    /// Combine counts and bounded exact storage for a report spanning several workers.
     void merge(const Histogram& other) noexcept;
+    /// Forget the observations without releasing the preallocated buffers used by the next phase.
     void clear() noexcept;
+    /// Expose the retention limit so a snapshot can allocate matching storage before copying.
     std::uint32_t exact_capacity() const noexcept { return m_exact_capacity; }
 
     /// Sorted values when all samples fit. An empty result means percentiles must use the buckets.
@@ -63,6 +69,7 @@ public:
     }
 
 private:
+    /// Store the next exact value if space remains and publish the length only after writing the slot.
     void record_exact(std::uint64_t value) noexcept
     {
         const std::uint32_t count = m_exact_count.load(std::memory_order_relaxed);

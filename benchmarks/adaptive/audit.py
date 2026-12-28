@@ -16,6 +16,8 @@ from experiment import (
 )
 
 
+# Writes dict rows as CSV using a space-separated fieldnames string, letting callers export one
+# audit table per filename without repeating DictWriter boilerplate.
 def save(name, rows, fields):
     with open(name, "w", newline="") as output:
         writer = csv.DictWriter(output, fieldnames=fields.split(), lineterminator="\n")
@@ -23,6 +25,9 @@ def save(name, rows, fields):
         writer.writerows(rows)
 
 
+# Replay each pilot. Weight the 75th percentile of absolute log error by the square root of total
+# elapsed seconds per usable attempt. Verify the stored cost bound, selected size and trimming
+# decision.
 def verify_plan(path):
     plan = json.loads(path.read_text())
     ranks = []
@@ -47,16 +52,31 @@ def verify_plan(path):
             ranks.append((score, int(size)))
     assert plan["cost"] >= times * 1e-9
     assert plan["selected"] == str(min(ranks)[1] if ranks else 0)
-    return plan["selected"], plan["cost"]
+    selected = plan["selected"]
+    trimmed = False
+    if plan.get("adaptive_center") and selected in ("1", "4"):
+        errors = [[], []]
+        for _, _, baseline, raw in plan["trials"][selected]:
+            candidate = decode(selected, raw, True)
+            if baseline is not None and candidate is not None:
+                for values, value in zip(errors, (baseline, candidate)):
+                    values.append(abs(math.log1p(value / 100)))
+        if len(errors[0]) >= 9:
+            rank = (3 * len(errors[0]) - 1) // 4
+            trimmed = sorted(errors[1])[rank] < 0.8 * sorted(errors[0])[rank]
+    assert plan.get("trimmed", False) == trimmed
+    return selected, plan["cost"], trimmed
 
 
-def audit(host):
+# Replays every logged process for a host's six sessions against its pilot plans, reconstructs the
+# per-cell summary and A/A replay verdict, and returns audit rows for export.
+def audit(host, cases=CASES, sessions=range(1, 7)):
     data = []
     total = 0
     max_error = 0.0
     source = Path(host)
     assert (source / "series.status").read_text().strip() == "0"
-    for number in range(1, 7):
+    for number in sessions:
         file = source / f"session-{number}.jsonl"
         recorded = json.loads(file.with_suffix(".json").read_text())
         groups = defaultdict(list)
@@ -64,7 +84,7 @@ def audit(host):
         plans = {w: verify_plan(source / f"pilot-{number}-{w}.json") for w in WORKLOADS}
         for w in WORKLOADS:
             if plans[w][0] == "0" or plans[w][1] >= BUDGET:
-                for c in CASES:
+                for c in cases:
                     groups["adaptive", w, c] = []
         recovered = defaultdict(list)
         with file.open() as f:
@@ -72,7 +92,11 @@ def audit(host):
                 m, w, c, block, seed, duration, value, raw = json.loads(line)
                 total += 1
                 assert duration > 0 and math.isfinite(duration)
-                actual = decode(plans[w][0] if m == "adaptive" else m, raw)
+                actual = decode(
+                    plans[w][0] if m == "adaptive" else m,
+                    raw,
+                    m == "adaptive" and plans[w][2],
+                )
                 assert (actual is None) == (value is None)
                 if actual is not None:
                     max_error = max(max_error, abs(value - actual))
@@ -83,9 +107,9 @@ def audit(host):
                 runs = groups[m, w, c]
                 assert block == len(runs) + 1
                 runs.append((duration, value))
-        assert set(groups) == set(product(MODES, WORKLOADS, CASES))
+        assert set(groups) == set(product(MODES, WORKLOADS, cases))
         for (mode, workload, case), runs in groups.items():
-            size, cost = plans[workload] if mode == "adaptive" else (mode, 0.0)
+            size, cost = plans[workload][:2] if mode == "adaptive" else (mode, 0.0)
             assert (not runs and (size == "0" or cost >= BUDGET)) or (
                 runs and cost + sum(t for t, _ in runs[:-1]) < BUDGET
             )

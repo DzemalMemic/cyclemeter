@@ -36,6 +36,8 @@ unsigned window_calls = 48;
 constexpr unsigned kQuartets = 4;
 constexpr unsigned kWindows = 4 * kQuartets;
 
+/// Parses the entire string_view as an unsigned integer and throws when any character fails to consume so
+/// argv handling fails fast on malformed input.
 unsigned number(std::string_view text)
 {
     unsigned result = 0;
@@ -45,6 +47,8 @@ unsigned number(std::string_view text)
     return result;
 }
 
+/// Shuffle two ABBA and two BAAB quartets reproducibly. The native driver uses the first label as the
+/// starting side of its mirrored schedule.
 Order order_for(unsigned seed)
 {
     std::array<bool, kQuartets> first{false, false, true, true};
@@ -57,6 +61,8 @@ Order order_for(unsigned seed)
     return order;
 }
 
+/// Enumerates the three reference workload families this benchmark drives, used to select pointer chase,
+/// branch mix, or arithmetic reference code.
 enum class Workload
 {
     arithmetic,
@@ -64,6 +70,8 @@ enum class Workload
     memory
 };
 
+/// Maps a textual workload name onto the Workload enum and throws for unknown names so argv parsing rejects
+/// unsupported workload selections early.
 Workload workload_type(std::string_view name)
 {
     if (name == "arithmetic")
@@ -75,9 +83,13 @@ Workload workload_type(std::string_view name)
     throw std::invalid_argument("unknown workload");
 }
 
+/// Owns the per-workload mutable state including the branch flag vector, the huge-page pointer chase arena,
+/// cold-line probes, and a volatile sink for workload outputs.
 class WorkloadState
 {
 public:
+    /// Build branch flags or link a shuffled 2 MiB memory arena. For the arena, request a page policy and
+    /// check the reported huge-page usage before measuring.
     explicit WorkloadState(Workload kind, bool control, bool huge)
     {
         std::mt19937 random(9137);
@@ -138,6 +150,8 @@ public:
         }
     }
 
+    /// Select between distinct arithmetic instructions using the prepared flags so branch behavior
+    /// contributes to the workload.
     __attribute__((noinline, aligned(4096))) void branch(unsigned rounds) const
     {
         std::uint64_t value = 1;
@@ -152,6 +166,8 @@ public:
         m_sink = value;
     }
 
+    /// Walks the randomized next pointer chain for the requested number of hops and stores the final cursor
+    /// into the volatile sink to defeat dead code elimination.
     __attribute__((noinline, aligned(4096))) void memory(unsigned rounds) const
     {
         unsigned cursor = 0;
@@ -160,6 +176,8 @@ public:
         m_sink = cursor;
     }
 
+    /// For branch windows rewrites the first 512 flags to either the original random pattern or an
+    /// alternating one, and for memory treatment evicts the recorded cold cache lines.
     void prepare_regression(Workload kind, bool treatment)
     {
         if (kind == Workload::branch)
@@ -178,14 +196,20 @@ public:
 private:
     std::array<const void*, 64> cold_lines{};
     std::vector<unsigned char> original_flags;
+    /// Align each next-index entry to 64 bytes to space out successive memory locations in the pointer
+    /// chase. Actual misses depend on cache state.
     struct alignas(64) Node
     {
         unsigned next = 0;
     };
     static_assert(sizeof(Node) == 64);
     std::vector<unsigned char> m_flags;
+    /// Custom deleter that releases the oversized anonymous mapping backing the aligned pointer chase arena
+    /// when the owning unique_ptr destructs.
     struct Unmap
     {
+        /// Returns the 4 MiB oversized mapping requested at construction back to the kernel through munmap
+        /// so no storage leaks when WorkloadState is destroyed.
         void operator()(char* address) const { munmap(address, 4 * 1024 * 1024); }
     };
     std::unique_ptr<char, Unmap> m_storage;
@@ -193,6 +217,8 @@ private:
     mutable volatile std::uint64_t m_sink = 0;
 };
 
+/// Repeat the selected workload window_calls times so the driver controls work per window without changing
+/// the capture path.
 __attribute__((noinline, aligned(4096))) void work_window(Workload kind, const WorkloadState& state,
                                                           unsigned rounds)
 {
@@ -229,6 +255,9 @@ __attribute__((noinline)) void fixed_prelude()
 }
 
 using Events = std::array<std::array<std::uint32_t, 4>, 16>;
+/// Leave the row untouched on invalid time, missing CPU observations, migration, a schedule change, read
+/// failure, a coverage gap or cycles at or below overhead. A missing event or count above UINT32_MAX
+/// throws. Only cycles have the calibrated cost subtracted.
 void validate(const cyclemeter::detail::Sample& sample, std::uint64_t overhead, Events::value_type& output)
 {
     if (!sample.valid_latency || !sample.cpu_observed || sample.cpu_migrated || sample.schedule_changed ||
@@ -242,34 +271,46 @@ void validate(const cyclemeter::detail::Sample& sample, std::uint64_t overhead, 
     }
 }
 
+/// Keep the switch ring with snapshot and prelude counts so the driver can check the number of boundaries
+/// and reject spans with observed switches.
 struct Checks
 {
     unsigned calls = 0;
     unsigned preludes = 0;
     ThreadSwitchRing ring;
 
+    /// Takes one scheduling snapshot for the guard by reading the current ring position and incrementing
+    /// the call counter that the final expected count later verifies.
     Scheduling snapshot()
     {
         ++calls;
         return {ring.position(), 0};
     }
 };
+/// Measures one group of 16 windows in spans, wrapping each span with a SwitchGuard, and masks out any span
+/// rejected because a context switch occurred inside.
+template <bool Buffered>
 std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& order,
                            const std::array<unsigned, 2>& rounds, unsigned span, bool regression, Events& row,
-                           Checks& checks, bool fixed, bool probe)
+                           Checks& checks, bool fixed, bool probe, bool paired)
 {
     auto* thread = cyclemeter::detail::ThreadContext::current();
     if (!thread || thread->counters().access() != cyclemeter::CounterAccess::user_space)
         throw std::runtime_error("Requires RDPMC");
     auto& group = thread->counters();
     const auto calibration = thread->instrument_profile().cost;
+    // The buffered variant keeps one group in worker-local scratch. Never carry
+    // measurements across a group or skip validation on a switched span.
+    alignas(64) std::array<cyclemeter::detail::Sample, kWindows> pending;
     std::uint8_t rejected = 0;
     for (unsigned first = 0; first < 16; first += span)
     {
         SwitchGuard guard(checks.snapshot());
         for (unsigned index = first; index < first + span; ++index)
         {
-            if (fixed || (index == 6 && probe))
+            // Each group has four AB and four BA pairs. Prepare the first slot only,
+            // independent of its label. The switch guard also covers this work.
+            if (fixed || (index == 6 && probe) || (paired && index % 2 == 0))
             {
                 ++checks.preludes;
                 fixed_prelude();
@@ -282,12 +323,25 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
             work_window(kind, workload, count);
             const auto sample = cyclemeter::detail::capture_after_block(
                 start, cyclemeter::detail::timestamp_after_block(), group);
-            validate(sample, calibration.counters[0], row[index]);
+            if constexpr (Buffered)
+                pending[index] = sample;
+            else
+                validate(sample, calibration.counters[0], row[index]);
         }
         if (!guard.close(checks.snapshot()))
         {
-            std::fill_n(row.begin() + first, span, Events::value_type{});
+            if constexpr (!Buffered)
+                std::fill_n(row.begin() + first, span, Events::value_type{});
             rejected |= ((1U << (span / 4)) - 1U) << (first / 4);
+        }
+    }
+    if constexpr (Buffered)
+    {
+        for (unsigned i = 0; i < kWindows; ++i)
+        {
+            validate(pending[i], calibration.counters[0], row[i]);
+            if (rejected & (1U << (i / 4)))
+                row[i] = {};
         }
     }
     return rejected;
@@ -295,13 +349,18 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
 
 }  // namespace
 
+/// Parse mode, workload, rounds, seed and treatment, then capture 48 groups. Write binary labels, flags and
+/// events followed by switch diagnostics and the process estimate if available.
 int main(int argc, char** argv)
 try
 {
     if (argc != 6)
         return 2;
     const std::string_view mode(argv[1]);
-    if (mode != "control" && mode != "fixed" && mode != "probe")
+    const bool paired = mode == "paired";
+    const bool buffered = mode == "buffered" || paired;
+    const bool late = mode == "late" || buffered;
+    if (mode != "control" && mode != "fixed" && mode != "probe" && !late)
         return 2;
     const auto kind = workload_type(argv[2]);
     WorkloadState workload(kind, false, true);
@@ -312,11 +371,17 @@ try
     if (rounds[1] > 16384)
         return 2;
     const unsigned seed = number(argv[4]);
-    if (kind == Workload::memory)
-        workload.memory(32768);
-    window_calls = 48;
-    work_window(kind, workload, rounds[0]);
-    window_calls = 1;
+    // Sweep the entire chain once for memory. Run 48 warm-up calls, then restore one call per window.
+    const auto warm_up = [&]
+    {
+        if (kind == Workload::memory)
+            workload.memory(32768);
+        window_calls = 48;
+        work_window(kind, workload, rounds[0]);
+        window_calls = 1;
+    };
+    if (!late)
+        warm_up();
     cyclemeter::Options settings;
     settings.events = std::vector<cyclemeter::HardwareEvent>{
         cyclemeter::HardwareEvent::cycles, cyclemeter::HardwareEvent::instructions,
@@ -338,16 +403,26 @@ try
     }
     std::array<Events, 48> events{};
     Checks checks;
+    if (late)
+    {
+        // Keep the same warm-up work, after allocating the ring, building the
+        // schedule and opening/calibrating this thread's hardware counters.
+        if (!cyclemeter::detail::ThreadContext::current())
+            throw std::runtime_error("missing thread context");
+        warm_up();
+    }
+    const auto capture = buffered ? capture_group<true> : capture_group<false>;
     for (unsigned g = 0; g < 48; ++g)
     {
-        rejected[g] = capture_group(kind, workload, orders[g], rounds, span, positive, events[g], checks,
-                                    mode == "fixed", probes[g]);
+        rejected[g] = capture(kind, workload, orders[g], rounds, span, positive, events[g], checks,
+                              mode == "fixed", probes[g], paired);
         for (unsigned i = 0; i < 16; ++i)
             results[g][i] = events[g][i][0];
     }
     const auto switch_count = checks.ring.finish();
     const unsigned expected = 2 * 48 * 16 / span;
-    if (checks.calls != expected || checks.preludes != (mode == "fixed" ? 768U : mode == "probe" ? 24U : 0U))
+    const unsigned expected_preludes = paired ? 384U : (mode == "fixed" ? 768U : mode == "probe" ? 24U : 0U);
+    if (checks.calls != expected || checks.preludes != expected_preludes)
         return 5;
     const double scale = kind == Workload::memory ? .003 : .015;
     const auto result = process_change(orders, results, scale, true);

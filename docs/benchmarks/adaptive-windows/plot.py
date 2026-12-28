@@ -17,11 +17,16 @@ TEAL, BLUE, GRAY = "#00796b", "#3264b7", "#71859a"
 plt.rcParams.update({"font.size": 11, "text.color": INK, "axes.titleweight": "bold"})
 
 
+# Loads a CSV file relative to the script directory and returns its rows as a list of dictionaries
+# so the plot functions can read published session tables without repeating open boilerplate.
 def read(file):
     with (ROOT / file).open(newline="") as source:
         return list(csv.DictReader(source))
 
 
+# Draws a titled multi-column figure where each column shows a horizontal bar per label over a
+# shared scale, rendering an Insufficient coverage note for missing values and writing the resulting
+# PNG to disk.
 def panels(title, note, labels, columns, filename):
     height = 1.85 + len(labels) * 0.48
     fig, axes = plt.subplots(1, len(columns), figsize=(11, height))
@@ -67,6 +72,9 @@ def panels(title, note, labels, columns, filename):
     plt.close(fig)
 
 
+# Builds the A/B window-length comparison image by counting DETECTED outcomes across 36 rounds for
+# each window mode on the replay and hardware controls, then passes them to the shared panel
+# renderer.
 def windows():
     data = read("windows.csv")
     modes = ["adaptive", "1", "4", "12", "48", "public"]
@@ -99,6 +107,9 @@ def windows():
     )
 
 
+# Builds the synthetic-tick latency figure by taking the median p99.9 of twelve rounds for each
+# recording mode on AMD and Intel, so readers can compare DeferredRecorder against the standard,
+# prior and off variants.
 def ticks():
     modes = ["candidate", "standard", "deferred", "off"]
     labels = ["DeferredRecorder", "Standard", "Prior prototype", "Recording off"]
@@ -120,6 +131,9 @@ def ticks():
     )
 
 
+# Builds the six-tool summary by verifying per-method session counts and detection totals against
+# the comparison row, recomputing the normalized width score from matched A/B widths, and plotting
+# it beside hit counts.
 def tools():
     names = ["cyclemeter", "ankerl", "google", "papi", "perf", "likwid"]
     summary = read("six-tools/comparison.csv")

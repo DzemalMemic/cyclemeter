@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Render the recorded pair summaries offline or build and compare the live parser variants on Linux
+# in a fresh output directory.
 set -euo pipefail
 
 mode=live

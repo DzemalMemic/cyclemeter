@@ -1,4 +1,5 @@
-// Run the same fixed workload with Cyclemeter, plain (for perf stat), or optional LIKWID markers.
+// Run a fixed workload under Cyclemeter, perf stat or optional LIKWID markers.
+// Linux also supports controlled counter windows and timed reference runs.
 #include <cyclemeter/benchmark.h>
 #include <cyclemeter/report.h>
 
@@ -42,6 +43,8 @@ __attribute__((noinline)) void run_batch(unsigned rounds, unsigned size)
         workload(rounds);
 }
 
+/// Drives cyclemeter benchmark_batches over the xorshift workload, validates the sample and batch
+/// arguments, and prints the full estimate with per-run raw cycles as JSON.
 int short_benchmark(unsigned rounds, unsigned samples, unsigned batch, bool automatic)
 {
     cyclemeter::BenchmarkOptions options;
@@ -54,6 +57,8 @@ int short_benchmark(unsigned rounds, unsigned samples, unsigned batch, bool auto
     options.samples_per_size = samples / per_run;
     options.fixed_batch_step = automatic ? 0 : batch / 4;
     options.retain_samples = true;
+    // Run the number of operations selected by each slope trial while keeping the work per operation
+    // fixed.
     const auto estimate =
         cyclemeter::benchmark_batches("work", [&](unsigned size) { run_batch(rounds, size); }, options);
     if (estimate.runs.empty())
@@ -101,6 +106,8 @@ int short_benchmark(unsigned rounds, unsigned samples, unsigned batch, bool auto
     return 0;
 }
 
+/// Parses an entire string_view as a strictly positive unsigned using from_chars, returning true only when
+/// the whole input converted and the value is non-zero.
 bool positive(std::string_view text, unsigned& value)
 {
     const auto end = text.data() + text.size();
@@ -122,11 +129,14 @@ bool control(int command, int acknowledgement, std::string_view request)
     return size >= 3 && std::string_view(buffer, 3) == "ack";
 }
 
+/// After warming up, runs the batch work for samples iterations, optionally gating each iteration with perf
+/// enable/disable control messages, and prints wall nanoseconds per batch.
 int time_reference_blocks(unsigned rounds, unsigned samples, unsigned batch, bool perf, char** argv)
 {
     unsigned command = 0, ack = 0;
     if (perf && (!positive(argv[5], command) || !positive(argv[6], ack)))
         return 2;
+    // Warm the same batch used in the timed loop before starting the wall clock.
     cyclemeter::warm_up([&] { run_batch(rounds, batch); });
     const auto start = std::chrono::steady_clock::now();
     if (perf)
@@ -166,6 +176,9 @@ cyclemeter::DistributionSummary empty_batches(cyclemeter::Region& region)
 }
 }  // namespace
 
+/// Dispatch the selected benchmark or the capabilities query. Linux timed-plain measures reference time.
+/// The controlled and timed-perf modes also require a command descriptor and an acknowledgement
+/// descriptor after the batch argument.
 int main(int argc, char** argv)
 {
     unsigned rounds = 1000;
@@ -211,6 +224,7 @@ int main(int argc, char** argv)
         }
     }
     if (automatic || mode == "calibrate")
+        // Time one workload invocation so calibration can choose the number to repeat per batch.
         batch = cyclemeter::choose_batch_size([&] { workload(rounds); });
     if (mode == "calibrate")
     {
@@ -223,6 +237,8 @@ int main(int argc, char** argv)
             run_batch(rounds, batch);
         return 0;
     }
+    // Bind the chosen rounds and batch size to one callable so the reference loop replays the same work on
+    // each invocation.
     const auto work = [&] { run_batch(rounds, batch); };
 #if defined(__linux__)
     if (mode == "timed-plain" || mode == "timed-perf")

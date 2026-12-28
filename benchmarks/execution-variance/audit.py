@@ -22,6 +22,8 @@ FORMAT = np.dtype(
 )
 
 
+# Serializes an ordered list of dict records to a CSV under results, taking the header from the
+# first row's keys so callers can persist audit tables.
 def write(name, rows):
     with (ROOT / name).open("w", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
@@ -29,10 +31,14 @@ def write(name, rows):
         writer.writerows(rows)
 
 
+# Expect 384 boundary checks on AMD and 96 on Intel. The count depends only on the host. All modes
+# on that host share the same count.
 def expected_checks(host, mode):
     return 384 if host == "amd" else 96
 
 
+# Decode the attempt, reconstruct the probe assignment and check switch records. Return the event
+# array, signed labels, expected assignment and count of lost windows.
 def unpack(raw, mode, seed, host):
     arr = np.frombuffer(base64.b64decode(raw, validate=True), dtype=FORMAT)
     assert arr.shape == (48,)
@@ -48,7 +54,7 @@ def unpack(raw, mode, seed, host):
     if mode == "probe":
         assert np.array_equal(expected, arr["probe"])
     else:
-        # The control A/A arm keeps the same hypothetical assignment for the placebo analysis.
+        # Non-probe modes store no probe bits. Control uses the reconstructed draw for placebo analysis.
         assert not arr["probe"].any()
     rejected = arr["rejected"]
     assert (rejected < 16).all()
@@ -61,8 +67,11 @@ def unpack(raw, mode, seed, host):
     return d, np.where(labels, 1.0, -1.0), expected, int(lost.sum())
 
 
-def read_session(data, host, n):
-    arms = ["control", "fixed", "positive_control", "positive_fixed", "probe"]
+# Replays one session's JSONL, grouping attempts by mode and case while re-checking seeds, backend
+# markers and expected call counts until each group reaches the time budget.
+def read_session(data, host, n, arms=None):
+    if arms is None:
+        arms = ["control", "fixed", "positive_control", "positive_fixed", "probe"]
     rows = {
         (m, c): []
         for m in arms
@@ -86,7 +95,17 @@ def read_session(data, host, n):
             mode = m.removeprefix("positive_")
             assert marker[1] == expected_checks(host, mode)
             assert len(marker) == 5 and marker[2] == "ring"
-            assert marker[3] == {"control": 0, "fixed": 768, "probe": 24}[mode]
+            assert (
+                marker[3]
+                == {
+                    "control": 0,
+                    "fixed": 768,
+                    "probe": 24,
+                    "late": 0,
+                    "buffered": 0,
+                    "paired": 384,
+                }[mode]
+            )
             d, s, assignment, lost = unpack(raw, mode, seed, host)
             span = 16 if host == "intel" else 4
             assert isinstance(marker[4], int) and 0 <= lost // span <= marker[4] < 4096
@@ -97,12 +116,16 @@ def read_session(data, host, n):
     return rows
 
 
+# Returns the lag-1 Pearson autocorrelation of a vote series when at least three attempts exist and
+# neither shifted slice is constant, otherwise None.
 def lag_one(series):
     if len(series) < 3 or not np.ptp(series[1:]) or not np.ptp(series[:-1]):
         return None
     return float(np.corrcoef(series[1:], series[:-1])[0, 1])
 
 
+# Inject 0.01% into all B cycle counts or 0.08% into one phase out of eight. Check the uniform
+# response and report the median relative change.
 def inject(host, d, s, v, phase):
     # On a whole group out of eight, shift all its B windows by 0.08%.
     # All phases are retained. This is a response check, not another session.
@@ -119,6 +142,8 @@ def inject(host, d, s, v, phase):
     return float(np.median(response))
 
 
+# Forms log-difference contrasts between paired probe slots on the matched group positions,
+# summarizes before, target, after and target-over-after shifts across accepted processes.
 def probe_contrasts(host, n, d, assignment, valid, accepted, times):
     # Pair only complete, matched quartets. Analyze the same group positions on each side.
     usable = valid[:, ::2, 6] & valid[:, 1::2, 6]
@@ -159,6 +184,8 @@ def probe_contrasts(host, n, d, assignment, valid, accepted, times):
     return estimates
 
 
+# Reconstructs one mode-and-case group from its attempts, re-derives summary fields, diagnostics,
+# injected-response and probe contrasts, and compares them to the stored summary.
 def inspect(host, n, mode, c, rows, stored):
     t, v, d, s, assignment, lost, switches = map(np.asarray, zip(*rows))
     all_valid = mask(d)
@@ -188,7 +215,10 @@ def inspect(host, n, mode, c, rows, stored):
     )
     out.update(verdict(votes, c))
     d, s, v = d[accepted], s[accepted], v[accepted].astype(float)
-    assert len(v) > 1
+    # The capture can be complete even when every estimate was rejected.
+    # Preserve the verified verdict without inventing hardware diagnostics.
+    if not len(v):
+        return out, [], []
     y = evaluate(d, s, host)
     np.testing.assert_allclose(y, v, atol=1e-9, rtol=0)
     valid = mask(d)
@@ -196,7 +226,7 @@ def inspect(host, n, mode, c, rows, stored):
     a = d[valid & (s < 0)].mean(axis=0)
     b = d[valid & (s > 0)].mean(axis=0)
     out.update(
-        sd_pp=np.std(v, ddof=1),
+        sd_pp=np.std(v, ddof=1) if len(v) > 1 else None,
         lag_1=lag_one(v),
         valid_windows=int(valid.sum()),
         max_error=float(abs(y - v).max()),
@@ -247,6 +277,8 @@ def inspect(host, n, mode, c, rows, stored):
     return out, stress, probes
 
 
+# Check log markers and the SHA256 digest of each session file inside the host archive. Reconstruct
+# groups and write the aggregate probe, session and stress tables.
 def main():
     records, stress, probes = [], [], []
     for host in ["intel", "amd"]:

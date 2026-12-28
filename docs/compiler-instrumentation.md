@@ -66,9 +66,12 @@ the LLVM IR, including early and void returns. The compiler can still move or
 remove pure operations during optimization. The overhead benchmark uses
 register dependencies and compiler barriers to keep its arithmetic inside
 the measured boundaries. C++ exception unwinding also closes the active
-measurement. Coroutines, `musttail`, naked functions, functions declared `pure`
-or `const`, and functions with a `returns_twice` operation are outside this
-pass's scope. Do not jump over a measured frame with `longjmp` or
+measurement. The [eligibility check](../compiler/instrumentation_pass.cpp) rejects
+pre-split coroutines, naked functions, `noreturn`, `speculatable` and
+`returns_twice` functions, and functions LLVM knows only read memory
+(including `pure` or `const`). A `musttail` call or a call that can return
+twice inside the function also prevents instrumentation. An unsupported
+annotated body produces a compiler diagnostic. Do not jump over a measured frame with `longjmp` or
 apply instrumentation to callbacks used by Cyclemeter itself. `CYCLEMETER_DISABLE=ON` disables
 the opt-in target instrumentation along with the manual macros.
 

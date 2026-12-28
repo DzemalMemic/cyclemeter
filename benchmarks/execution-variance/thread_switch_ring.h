@@ -36,6 +36,8 @@ inline void verify_switches(const void* data, std::uint64_t capacity, std::uint6
 class ThreadSwitchRing
 {
 public:
+    /// Opens the software context-switch perf event, maps 17 pages shared, checks the initial layout is
+    /// empty and sane, and enables counting or throws after cleaning up.
     ThreadSwitchRing()
     {
         const long page = ::sysconf(_SC_PAGESIZE);
@@ -74,10 +76,18 @@ public:
         }
     }
 
+    /// Forbids copy construction because the owned perf file descriptor and shared mmap mapping cannot be
+    /// duplicated without producing two owners of the same kernel resources.
     ThreadSwitchRing(const ThreadSwitchRing&) = delete;
+    /// Forbids copy assignment for the same reason, since the owned perf file descriptor and shared mapping
+    /// must remain under a single owner for correct release.
     ThreadSwitchRing& operator=(const ThreadSwitchRing&) = delete;
+    /// Releases the shared mapping and the perf file descriptor when the ring goes out of scope so no
+    /// kernel resources leak past the measurement run.
     ~ThreadSwitchRing() { release(); }
 
+    /// Returns the current producer head of the ring with an acquire load and a compiler fence so
+    /// neighboring workload reads are not reordered across the boundary.
     std::uint64_t position() const
     {
         // Keep the preceding workload before this boundary and the next workload after it.
@@ -85,6 +95,8 @@ public:
         return __atomic_load_n(&page_->data_head, __ATOMIC_ACQUIRE);
     }
 
+    /// Disable the event, check time coverage and compare the reported switch count with the recorded OUT
+    /// and IN pairs to detect inconsistent evidence.
     std::uint64_t finish() const
     {
         if (::ioctl(fd_, PERF_EVENT_IOC_DISABLE, 0) < 0)
@@ -108,6 +120,8 @@ public:
     }
 
 private:
+    /// Shared teardown helper that unmaps the ring and closes the perf file descriptor, called by both the
+    /// destructor and the constructor's error path.
     void release()
     {
         ::munmap(page_, length_);

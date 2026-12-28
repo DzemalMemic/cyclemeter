@@ -5,12 +5,16 @@
 
 namespace cyclemeter::detail
 {
+/// Allocate optional storage for exact observations up front so recording never needs to grow the retained
+/// array.
 Histogram::Histogram(std::uint32_t exact_capacity)
     : m_exact_capacity(exact_capacity)
     , m_exact_values(exact_capacity != 0 ? std::make_unique<SingleWriterValue[]>(exact_capacity) : nullptr)
 {
 }
 
+/// Sort a copy only when retention covers the entire tally. An empty result directs the caller to
+/// full-population buckets.
 std::vector<std::uint64_t> Histogram::sorted_values(std::uint64_t expected_count) const
 {
     const std::uint32_t count = m_exact_count.load(std::memory_order_acquire);
@@ -25,6 +29,8 @@ std::vector<std::uint64_t> Histogram::sorted_values(std::uint64_t expected_count
     return sorted;
 }
 
+/// Add every bucket but copy only as many exact observations as fit. The caller detects incomplete
+/// retention using the merged tally.
 void Histogram::merge(const Histogram& other) noexcept
 {
     for (std::size_t bucket = 0; bucket < kBucketCount; ++bucket)
@@ -37,6 +43,8 @@ void Histogram::merge(const Histogram& other) noexcept
         record_exact(other.m_exact_values[index].load());
 }
 
+/// Reset bucket counts and the visible exact length while retaining allocated storage for the next
+/// measurement phase.
 void Histogram::clear() noexcept
 {
     for (SingleWriterValue& bucket : m_buckets)
@@ -44,6 +52,8 @@ void Histogram::clear() noexcept
     m_exact_count.store(0, std::memory_order_release);
 }
 
+/// Locate the bucket containing a one-based rank and return its lower or upper edge to bound interval
+/// uncertainty.
 std::uint64_t Histogram::rank_bound(std::uint64_t rank, bool upper) const noexcept
 {
     for (std::size_t bucket = 0; bucket < kBucketCount; ++bucket)
@@ -63,6 +73,8 @@ std::uint64_t Histogram::rank_bound(std::uint64_t rank, bool upper) const noexce
     return 0;
 }
 
+/// Accumulate bucket counts to the requested nearest rank and return the bucket representative, or zero for
+/// an empty histogram.
 std::uint64_t Histogram::value_at_quantile(double quantile) const noexcept
 {
     std::uint64_t recorded = 0;

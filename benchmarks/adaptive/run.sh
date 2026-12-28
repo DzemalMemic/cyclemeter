@@ -1,4 +1,6 @@
 #!/bin/bash
+# In a fresh directory, rotate the leaf modes across twelve rounds and record tick costs before
+# running the window experiment.
 set -euo pipefail
 umask 077
 export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 CYCLEMETER_COUNTER_ACCESS=user_space

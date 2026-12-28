@@ -10,11 +10,13 @@
 
 namespace cyclemeter::detail
 {
-/// Count, sum and extremes of a series of values.
+/// Track the sum, sample count and extrema for one series so ranges and means can be merged without
+/// retaining every observation.
 struct Tally
 {
     static constexpr std::uint64_t kNoMinimumYet = std::numeric_limits<std::uint64_t>::max();
 
+    /// Add one reading to count and sum and update both extrema so the mean requires no sample history.
     void record(std::uint64_t value) noexcept
     {
         count.add(1);
@@ -23,6 +25,8 @@ struct Tally
         maximum.raise_to(value);
     }
 
+    /// Combine counts, sums and extrema so the merged mean gives every observation equal weight across
+    /// workers.
     void merge(const Tally& other) noexcept
     {
         count.add(other.count.load());
@@ -31,6 +35,7 @@ struct Tally
         maximum.raise_to(other.maximum.load());
     }
 
+    /// Restore the empty tally and minimum sentinel so the next recorded value establishes both extrema.
     void clear() noexcept
     {
         count.store(0);
@@ -45,26 +50,33 @@ struct Tally
     SingleWriterValue maximum;
 };
 
-/// A tally that can also answer percentile questions.
+/// Combine a tally and a histogram to provide range statistics and percentile estimates for the same
+/// observations.
 struct Distribution
 {
+    /// Allocate the optional bounded exact values alongside the histogram and scalar tally.
     explicit Distribution(std::uint32_t exact_capacity = 0)
         : histogram(exact_capacity)
     {
     }
 
+    /// Feed the same reading into both representations to keep the percentile population aligned with its
+    /// range.
     void record(std::uint64_t value) noexcept
     {
         tally.record(value);
         histogram.record(value);
     }
 
+    /// Combine the tally and histogram from another distribution so merged percentiles use all
+    /// observations.
     void merge(const Distribution& other) noexcept
     {
         tally.merge(other.tally);
         histogram.merge(other.histogram);
     }
 
+    /// Reset range statistics and histogram contents together for reuse after a generation change.
     void clear() noexcept
     {
         tally.clear();
@@ -74,5 +86,7 @@ struct Distribution
     Tally tally;
     Histogram histogram;
 };
+/// Compute ranges and order statistics from matching populations, applying the output unit after selecting
+/// raw values.
 DistributionSummary summarize_distribution(const Tally& tally, const Histogram& histogram, double unit = 1.0);
 }  // namespace cyclemeter::detail

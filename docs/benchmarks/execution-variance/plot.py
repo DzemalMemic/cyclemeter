@@ -13,6 +13,8 @@ INK, MUTED, PALE = "#142d43", "#486078", "#e9eff4"
 COLORS = {"control": "#657d95", "fixed": "#00796b"}
 
 
+# Render the two-panel README figure from the summary CSV, drawing A/B width and exact-plus replay
+# bars for each host and method using the shared control and fixed palette.
 def main():
     with (ROOT / "results/summary.csv").open(newline="") as stream:
         rows = {(r["host"], r["method"]): r for r in csv.DictReader(stream)}

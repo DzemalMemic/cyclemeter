@@ -16,6 +16,8 @@ namespace
 using namespace cyclemeter;
 using namespace cyclemeter::detail;
 
+/// Warms the operation for 2000 iterations, then measures 300000 more and returns average nanoseconds,
+/// giving every overhead probe in this file a shared timing routine.
 template <class Operation>
 double time_ns(Operation operation)
 {
@@ -29,6 +31,8 @@ double time_ns(Operation operation)
            iterations;
 }
 
+/// Pass the value to an inline assembly barrier so the compiler must account for the result of the
+/// operation being timed.
 template <class T>
 void consume(const T& result)
 {
@@ -36,6 +40,8 @@ void consume(const T& result)
 }
 }  // namespace
 
+/// Validate the event count, configure Cyclemeter and time separate stages of the measurement path for CSV
+/// comparison. The caller is responsible for CPU pinning.
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -51,6 +57,7 @@ int main(int argc, char** argv)
     if (group.access() != CounterAccess::user_space || group.counted_slots() != (1U << events) - 1)
         return 2;
 
+    // Time the two timestamp boundaries alone and consume the difference to isolate clock cost.
     const double clocks = time_ns(
         []
         {
@@ -58,6 +65,8 @@ int main(int argc, char** argv)
             const auto delta = timestamp_after_block() - start;
             consume(delta);
         });
+    // Read the counter group twice and consume each status, value and gap to model the reads around
+    // one measured block.
     const double snapshots = time_ns(
         [&]
         {
@@ -71,6 +80,8 @@ int main(int argc, char** argv)
                 consume(gap);
             }
         });
+    // Capture both boundaries without publishing the sample to separate capture cost from recording
+    // cost.
     const double capture = time_ns(
         [&]
         {
@@ -84,7 +95,9 @@ int main(int argc, char** argv)
     sample.counters.fill(250);
     sample.counted_slots = group.counted_slots();
     sample.cpu_observed = true;
+    // Record the prepared sample repeatedly to measure only the update of the region statistics.
     const double record = time_ns([&] { samples->record(sample, 0); });
+    // Open and close an empty measurement to time the combined path with no workload.
     const double pair = time_ns([&] { end_measurement(empty, begin_measurement()); });
     const auto report = collect_report();
     const auto& measured = report.regions.at(0);

@@ -1,6 +1,8 @@
 #include "guard.h"
 #include <cassert>
 
+/// Check that either type of switch invalidates its own interval and that later boundaries and independent
+/// guards start from their own readings.
 int main()
 {
     // Voluntary-only change is rejected.

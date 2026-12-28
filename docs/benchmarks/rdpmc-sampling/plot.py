@@ -15,6 +15,8 @@ GREEN = "#176747"
 BLUE = "#345e87"
 
 
+# Reads a CSV and groups its rows by the given key, validating that every expected label has exactly
+# the requested set of round numbers so downstream medians have the full sample.
 def groups(file, key, labels, rounds=11):
     with (ROOT / file).open(encoding="utf-8") as source:
         rows = list(csv.DictReader(source))
@@ -27,6 +29,8 @@ def groups(file, key, labels, rounds=11):
     return result
 
 
+# Draws one horizontal median-latency panel with labeled bars, value annotations in nanoseconds and
+# the styling shared by the Linux and M4 charts.
 def panel(ax, title, rows, labels, metric, color):
     ax.set_title(title, color=INK, loc="left", size=14, weight="bold", pad=14)
     values = [median(float(r[metric]) for r in group) for group in rows.values()]
@@ -40,6 +44,9 @@ def panel(ax, title, rows, labels, metric, color):
     ax.set_facecolor("#f8fafc")
 
 
+# Builds the Linux RDPMC figure with per-host empty-pair bars by event count and per-host
+# synthetic-tick latencies by sampling mode, enforcing pair accounting and matching workload
+# checksums before plotting.
 def linux_charts():
     fig, axes = plt.subplots(2, 2, figsize=(12.8, 7.4), facecolor="#f8fafc")
     fig.subplots_adjust(left=0.15, right=0.985, top=0.80, bottom=0.10, wspace=0.55, hspace=0.45)
@@ -81,6 +88,8 @@ def linux_charts():
     fig.savefig(ROOT / "linux.png", dpi=140)
 
 
+# Run linux_charts with its Linux data checks, then validate M4 build groups, tick counts and
+# checksums before plotting the M4 empty-pair and tick panels.
 def main():
     linux_charts()
     builds = groups("m4.csv", "build", ["portable", "native", "lto"])

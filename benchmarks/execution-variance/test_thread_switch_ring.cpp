@@ -11,6 +11,8 @@ using Records = std::array<perf_event_header, 4>;
 constexpr auto kRecord = sizeof(perf_event_header);
 constexpr auto kPair = 2 * kRecord;
 
+/// Calls verify_switches with the given head, capacity, and switch count and reports whether it raised
+/// runtime_error so the test can assert the rejection cases.
 bool rejects(const Records& records, std::uint64_t head, std::uint64_t switches,
              std::uint64_t capacity = 4096)
 {
@@ -26,6 +28,8 @@ bool rejects(const Records& records, std::uint64_t head, std::uint64_t switches,
 }
 }  // namespace
 
+/// Supply synthetic OUT and IN records and malformed variants to check that the ring validator rejects
+/// inconsistent counts, sizes and record types.
 int main()
 {
     const perf_event_header out{PERF_RECORD_SWITCH, PERF_RECORD_MISC_SWITCH_OUT, kRecord};
@@ -41,7 +45,7 @@ int main()
     assert(rejects(pairs, 2 * kPair, (1ULL << 40) | 2));
     assert(rejects(pairs, 0, 1));
 
-    // A partial header, an unmatched OUT, or a full mapping cannot prove a quiet window.
+    // Reject a partial header, an unmatched OUT and a head at or beyond the mapping capacity.
     assert(rejects(pairs, kPair + 1, 1));
     assert(rejects(pairs, kPair + kRecord, 1));
     assert(rejects(pairs, kPair, 1, kPair));

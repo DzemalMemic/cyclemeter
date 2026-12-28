@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 namespace cyclemeter
 {
@@ -18,6 +19,8 @@ using detail::EventList;
 using detail::Histogram;
 using detail::Tally;
 
+/// Read the atomic tally into a range. Return an empty range for no observations or an initial live update
+/// with inverted extrema.
 RangeSummary summarize(const Tally& tally)
 {
     RangeSummary summary;
@@ -35,7 +38,8 @@ RangeSummary summarize(const Tally& tally)
 
 }  // namespace
 
-/// Convert raw ticks to the reported unit after selecting the order statistics.
+/// Use nearest ranks and median absolute deviations when all values fit. Otherwise bound histogram
+/// estimates by the observed range. Convert tick values to the requested unit after ranking.
 DistributionSummary detail::summarize_distribution(const Tally& tally, const Histogram& histogram,
                                                    double unit)
 {
@@ -46,8 +50,12 @@ DistributionSummary detail::summarize_distribution(const Tally& tally, const His
     if (summary.samples == 0)
         return summary;
 
+    // The retained prefix can fit on each worker and still overflow the merged limit.
+    // Use it only when it represents every tallied value in this distribution.
     const auto sorted = histogram.sorted_values(range.samples);
     summary.percentiles_exact = !sorted.empty();
+    // Select the nearest rank from complete retained values or clamp a histogram estimate to the measured
+    // extrema, then convert the units.
     const auto percentile = [&](std::uint64_t percent)
     {
         if (summary.percentiles_exact)
@@ -87,7 +95,8 @@ DistributionSummary detail::summarize_distribution(const Tally& tally, const His
 
     if (range.samples >= 6)
     {
-        // Hoeffding bounds each binomial tail by 0.025. At n=6 or 7 the extremes suffice.
+        // The target is 0.025 per binomial tail. For n = 6 through 11 use the extremes.
+        // At n = 12 the lower rank first reaches 2.
         const double n = static_cast<double>(range.samples);
         const auto rank =
             static_cast<std::uint64_t>(std::max(1.0, std::ceil(n / 2 - std::sqrt(n * std::log(40.0) / 2))));
@@ -106,6 +115,8 @@ namespace
 {
 using detail::summarize_distribution;
 
+/// Build a region from merged totals. Combine retained and discarded times before ranking all latencies and
+/// keep kernel-only events separate.
 RegionReport summarize(const detail::RegionTotals& totals, const EventList& events,
                        double nanoseconds_per_tick)
 {
@@ -127,6 +138,8 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     report.counter_eligible_samples = samples.counter_eligible_samples.load();
     report.latency_ns = summarize_distribution(samples.latency_ticks.tally, samples.latency_ticks.histogram,
                                                nanoseconds_per_tick);
+    // Rebuild from both populations before computing percentiles. Their separate p99 values
+    // cannot tell us the p99 of the union.
     report.all_latency_ns = report.latency_ns;
     if (samples.discarded_latency_ticks.tally.count.load() != 0)
     {
@@ -153,6 +166,7 @@ RegionReport summarize(const detail::RegionTotals& totals, const EventList& even
     return report;
 }
 
+/// Resolve the event and mode to an instrument-cost slot, returning zero when the event was not configured.
 std::uint64_t cost_of(const detail::InstrumentCost& cost, const EventList& events, HardwareEvent event,
                       bool kernel_only = false)
 {
@@ -160,6 +174,8 @@ std::uint64_t cost_of(const detail::InstrumentCost& cost, const EventList& event
     return slot != detail::kNoSlot ? cost.counters[slot] : 0;
 }
 
+/// Combine the requested settings with clock and counter observations so readers can tell which
+/// measurements were available.
 Environment describe_environment(detail::Registry& registry, const detail::CountingChoice& counting,
                                  double nanoseconds_per_tick)
 {
@@ -201,6 +217,8 @@ Environment describe_environment(detail::Registry& registry, const detail::Count
 }
 }  // namespace
 
+/// Look up a regular event by identity so callers need no slot index. A missing event returns an empty
+/// range.
 RangeSummary RegionReport::event(HardwareEvent wanted) const noexcept
 {
     for (const EventSummary& summary : events)
@@ -211,6 +229,7 @@ RangeSummary RegionReport::event(HardwareEvent wanted) const noexcept
     return {};
 }
 
+/// Search only the kernel-only ranges to avoid substituting the regular count for an absent measurement.
 RangeSummary RegionReport::kernel_event(HardwareEvent wanted) const noexcept
 {
     for (const EventSummary& summary : kernel_events)
@@ -221,6 +240,8 @@ RangeSummary RegionReport::kernel_event(HardwareEvent wanted) const noexcept
     return {};
 }
 
+/// Use twenty times the larger residual p90, floored at one cycle before scaling, for a 5% overhead budget.
+/// Zero marks insufficient calibration evidence.
 void BenchmarkDiagnostics::calibrate(const DistributionSummary& before, const DistributionSummary& after)
 {
     before_cycles = before.median;
@@ -230,12 +251,17 @@ void BenchmarkDiagnostics::calibrate(const DistributionSummary& before, const Di
         before.samples >= 100 && after.samples >= 100 ? 20 * std::max({1.0, before.p90, after.p90}) : 0;
 }
 
+/// Apply quality checks in priority order. Check completeness, sample size and usable resolution before
+/// using warmup, interruptions and percentile spread to judge noise.
 std::string_view RegionReport::quality() const noexcept
 {
+    // First match wins. A short run may still have diagnostic counters worth inspecting.
     if (!operations_per_sample)
         return "incomplete";
     if (latency_ns.samples < 100)
         return "insufficient";
+    // Compare this event's sample count with eligible observations to identify gaps even when other events
+    // are complete.
     const auto missing = [this](const EventSummary& summary)
     { return summary.range.samples < counter_eligible_samples; };
     if (invalid_timestamps || counter_read_failures || counter_coverage_gaps ||
@@ -257,6 +283,27 @@ std::string_view RegionReport::quality() const noexcept
     return "stable";
 }
 
+/// Reject nonpositive polling intervals so subsequent reports have a positive minimum spacing.
+PeriodicReporter::PeriodicReporter(Clock::duration interval)
+    : m_interval(interval)
+{
+    if (interval <= Clock::duration::zero())
+        throw std::invalid_argument("cyclemeter: reporting interval must be positive");
+}
+
+/// Collect immediately on first use, then only when due. Guard deadline overflow and advance the last poll
+/// time after successful collection.
+std::optional<Report> PeriodicReporter::poll(Clock::time_point now)
+{
+    if (m_last && (*m_last > Clock::time_point::max() - m_interval || now < *m_last + m_interval))
+        return std::nullopt;
+    auto report = collect_report();
+    m_last = now;
+    return report;
+}
+
+/// Read the registry settings and clock scale, merge worker samples, then summarize each region for both
+/// output formats.
 Report collect_report()
 {
     detail::Registry& registry = detail::Registry::instance();

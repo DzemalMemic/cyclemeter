@@ -33,6 +33,9 @@ PALETTE = ("#176747", "#c9d9e7", "#e8edf1")
 OUTCOME_LABELS = ("DETECTED", "INCONCLUSIVE · with interval", "INCONCLUSIVE · no interval")
 
 
+# Loads positive-control sessions from the CSV, groups them by host, workload and method and
+# validates that every expected group has sessions 1 through 6 exactly once, legal statuses and an interval
+# on every DETECTED row.
 def load_positive_sessions(path):
     groups = defaultdict(list)
     with path.open(encoding="utf-8", newline="") as source:
@@ -53,16 +56,22 @@ def load_positive_sessions(path):
     return groups
 
 
+# Returns the list of interval widths in percentage points for rows that have a value, dropping
+# entries without an interval so medians and counts can be computed cleanly.
 def interval_widths(rows):
     return [float(row["width_pp"]) for row in rows if row["width_pp"]]
 
 
+# Returns the per-group tally of DETECTED, inconclusive with interval and inconclusive without
+# interval, derived from the status column and the number of rows carrying a width.
 def outcome_counts(rows):
     detected = sum(row["status"] == "DETECTED" for row in rows)
     with_interval = len(interval_widths(rows))
     return detected, with_interval - detected, len(rows) - with_interval
 
 
+# Creates the shared two-row three-column figure used by both six-tool plots, writing the header,
+# placing the host label above each row and preparing the method rows and gridlines on each axis.
 def frame(title, subtitle, top=0.765):
     fig, axes = plt.subplots(2, 3, figsize=(12.8, 7.85), sharey=True)
     fig.subplots_adjust(left=0.19, right=0.96, top=top, bottom=0.13, hspace=0.63, wspace=0.24)
@@ -82,6 +91,9 @@ def frame(title, subtitle, top=0.765):
     return fig, axes
 
 
+# Plots median positive-control interval widths on a log x-axis per host and workload, highlighting
+# Cyclemeter and labeling each point with the number of sessions out of six that produced an
+# interval.
 def plot_precision(groups, output):
     fig, axes = frame(
         "Cycle-change precision on AMD and Intel",
@@ -114,6 +126,9 @@ def plot_precision(groups, output):
     plt.close(fig)
 
 
+# Plots stacked positive-control outcome counts per tool on each host and workload, with a legend
+# for the three states and in-bar count labels, so readers can see detections and inconclusive
+# breakdowns.
 def plot_detection(groups, output):
     fig, axes = frame(
         "Detection outcomes on AMD and Intel",
@@ -152,6 +167,9 @@ def plot_detection(groups, output):
     plt.close(fig)
 
 
+# Entry point that applies the shared Matplotlib style, resolves the data directory from the command
+# line, loads and validates the positive-control groups and renders both the precision and detection
+# PNGs.
 def main():
     plt.rcParams.update({
         "figure.facecolor": BACKGROUND,

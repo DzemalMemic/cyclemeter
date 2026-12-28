@@ -4,6 +4,8 @@
 
 namespace cyclemeter::detail
 {
+/// Pair one native timestamp with its reference midpoint, bracket width and observed CPU so short
+/// calibration windows can be checked.
 struct TimestampReading
 {
     std::uint64_t ticks;
@@ -26,7 +28,8 @@ constexpr bool can_use_short_timestamp_window(TimestampReading start, TimestampR
     return start_error <= budget && end_error <= budget - start_error;
 }
 
-/// Converts timestamp ticks to nanoseconds.
+/// Keep a starting observation so report collection can derive a nanoseconds-per-tick scale for the worker
+/// measurements.
 class TimestampClock
 {
 public:
@@ -38,6 +41,8 @@ public:
     double nanoseconds_per_tick() const noexcept;
 
 private:
+    /// Keep the tightest reference-clock bracket around a tick read to minimize uncertainty in one
+    /// calibration endpoint.
     static TimestampReading now() noexcept;
 
     TimestampReading m_start;

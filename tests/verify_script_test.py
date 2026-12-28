@@ -6,7 +6,11 @@ import tempfile
 import unittest
 
 
+# Exercise the shell verification driver with substitute commands to check its failure handling
+# without running the full build matrix.
 class VerifyScriptTest(unittest.TestCase):
+    # Make the cmake, ctest and clang-format substitutes fail. Verify that the script still runs
+    # later checks and returns a nonzero status.
     def test_failed_steps_make_the_script_fail_without_stopping_later_checks(self):
         script = Path(__file__).resolve().parents[1] / "scripts" / "verify.sh"
         with tempfile.TemporaryDirectory() as directory:

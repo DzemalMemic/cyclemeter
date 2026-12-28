@@ -18,6 +18,8 @@ API = "https://api.github.com/repos/DzemalMemic/cyclemeter"
 WORKFLOW = "/actions/workflows/ci.yml"
 
 
+# Find the most recent Tuesday at 12:13 in Sarajevo local time so weekly run identities follow the
+# wall clock across offset changes.
 def weekly_slot(at):
     local = at.astimezone(SARAJEVO)
     tuesday = local.date() - timedelta(days=(local.weekday() - 1) % 7)
@@ -25,6 +27,8 @@ def weekly_slot(at):
     return slot if local >= slot else slot - timedelta(days=7)
 
 
+# Send a repository API request with optional authorization and JSON body. Decode the result or
+# return None for a 204 response.
 def github_request(token, path, payload=None):
     request = Request(
         API + path,
@@ -42,6 +46,8 @@ def github_request(token, path, payload=None):
         return None if response.status == 204 else json.load(response)
 
 
+# Exclusively create the dated marker and sync the record and directories so competing attempts see
+# one reservation. Return False if already claimed.
 def reserve_slot(directory, slot, owner):
     directory.mkdir(mode=0o700, exist_ok=True)
     try:
@@ -61,6 +67,8 @@ def reserve_slot(directory, slot, owner):
     return True
 
 
+# Look for a native run before reserving the fallback date. Keep the marker on an ambiguous dispatch
+# failure and release it only for selected HTTP rejections.
 def dispatch_if_missing(slot, state, request):
     day = slot.date()
     marker = state / day.isoformat()
@@ -105,6 +113,8 @@ def dispatch_if_missing(slot, state, request):
     )
 
 
+# Allow ordinary manual runs. For weekly runs, verify identity and creation date before sharing a
+# single dated measurement claim across both triggers.
 def claim_job(environment, state, request):
     event = environment["GITHUB_EVENT_NAME"]
     fallback_week = environment.get("CYCLEMETER_PMU_WEEK", "")
@@ -135,6 +145,8 @@ def claim_job(environment, state, request):
     return claimed
 
 
+# Write the workflow claim result or wait out the grace period on the scheduled day before checking
+# whether fallback dispatch is needed.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("dispatch", "claim"))
@@ -143,6 +155,8 @@ def main():
     try:
         if args.operation == "claim":
 
+            # Read workflow metadata using the job's optional token so the claim logic only needs to
+            # supply a path.
             def request(path):
                 return github_request(os.environ.get("GITHUB_TOKEN"), path)
 
@@ -171,6 +185,8 @@ def main():
         if not token:
             raise ValueError("GitHub dispatch credential is empty.")
 
+        # Bind the local dispatch credential to both run lookups and POST requests so the fallback
+        # logic can share one request interface.
         def request(path, payload=None):
             return github_request(token, path, payload)
 

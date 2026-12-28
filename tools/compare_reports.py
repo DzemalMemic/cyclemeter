@@ -21,6 +21,8 @@ import sys
 from typing import Dict, List, NamedTuple, Optional
 
 
+# Pairs a baseline measurement with the matching candidate measurement so callers can derive and
+# classify the percent growth between the two runs.
 class Change(NamedTuple):
     baseline: Optional[float]
     candidate: Optional[float]
@@ -34,16 +36,22 @@ class Change(NamedTuple):
             return math.inf if self.candidate > 0 else 0.0
         return (self.candidate - self.baseline) / self.baseline * 100.0
 
+    # Reports whether the computed percent growth exceeds the caller's limit, used to flag
+    # regressions in a single region.
     def exceeds(self, limit_percent: float) -> bool:
         return self.percent is not None and self.percent > limit_percent
 
 
+# Groups a region's name with its instructions and cycles Change values so the reporter can print
+# and classify both metrics together.
 class RegionComparison(NamedTuple):
     name: str
     instructions: Change
     cycles: Change
 
 
+# JSON object_pairs_hook that rejects duplicate keys, protecting later lookups from silently losing
+# data when a malformed report repeats a field.
 def unique_json_object(pairs) -> dict:
     result = {}
     for key, value in pairs:
@@ -53,11 +61,15 @@ def unique_json_object(pairs) -> dict:
     return result
 
 
+# Reads a JSON report from disk with the duplicate-key guard so downstream code can trust each field
+# appears once.
 def load_report(path: str) -> dict:
     with open(path, encoding="utf-8") as report_file:
         return json.load(report_file, object_pairs_hook=unique_json_object)
 
 
+# Builds a mapping from region name to region dict, rejecting duplicates so later lookups by name
+# are unambiguous.
 def regions_by_name(report: dict) -> Dict[str, dict]:
     regions = {}
     for region in report["regions"]:
@@ -68,6 +80,8 @@ def regions_by_name(report: dict) -> Dict[str, dict]:
     return regions
 
 
+# Returns the set of kernel counting modes actually used by workers that recorded samples, falling
+# back to the top-level flag when no worker produced data.
 def kernel_modes(report: dict) -> set:
     environment = report.get("environment", {})
     worker_modes = {
@@ -78,6 +92,8 @@ def kernel_modes(report: dict) -> set:
     return worker_modes or {environment.get("kernel_mode_counted", False)}
 
 
+# Returns the stored summary dict for an event under either the primary or kernel-only scope, hiding
+# the shape differences between cycles and the events map.
 def event_summary(region: dict, event: str, scope: str = "primary") -> dict:
     prefix = "kernel_" if scope == "kernel" else ""
     if event == "cycles":
@@ -85,6 +101,8 @@ def event_summary(region: dict, event: str, scope: str = "primary") -> dict:
     return region.get(prefix + "events", {}).get(event, {})
 
 
+# Read a nonnegative integer count. Missing samples default to zero. Reject negative values and any
+# other type, including booleans.
 def sample_count(summary: dict) -> int:
     count = summary.get("samples", 0)
     if type(count) is not int or count < 0:
@@ -92,6 +110,8 @@ def sample_count(summary: dict) -> int:
     return count
 
 
+# Returns the requested statistic for an event, or None when no samples were collected, rejecting
+# non-finite or negative values before they reach the comparison.
 def comparison_value(region: dict, event: str, statistic: str, scope: str) -> Optional[float]:
     summary = event_summary(region, event, scope)
     if sample_count(summary) == 0:
@@ -117,10 +137,14 @@ def compare(baseline: Dict[str, dict], candidate: Dict[str, dict], scope: str) -
     ]
 
 
+# Formats a number with thousands separators for the table, or returns n/a when the value was not
+# measured.
 def format_value(value: Optional[float]) -> str:
     return "n/a" if value is None else f"{value:,.0f}"
 
 
+# Formats a percent change for the table, appending an exclamation marker when it exceeds the limit
+# and flipping negative zero to positive zero for stable output.
 def format_change(change: Change, limit_percent: float) -> str:
     if change.percent is None:
         return f"{'n/a':>11} "
@@ -129,6 +153,8 @@ def format_change(change: Change, limit_percent: float) -> str:
     return f"{rounded:+9.2f} %{marker}"
 
 
+# Prints the aligned comparison table showing baseline and candidate values with their percent
+# change for instructions and cycles side by side.
 def print_table(comparisons: List[RegionComparison], instructions_limit: float, cycles_limit: float) -> None:
     name_width = max([len("region")] + [len(comparison.name) for comparison in comparisons])
     columns = f"{'baseline':>14}{'candidate':>14}{'change':>11} "
@@ -142,6 +168,8 @@ def print_table(comparisons: List[RegionComparison], instructions_limit: float, 
         print(f"{comparison.name:<{name_width}}  {cells[0]}  {cells[1]}".rstrip())
 
 
+# Returns human-readable regression messages for regions whose instructions or cycles growth
+# exceeded the caller's limits, empty when none regressed.
 def find_regressions(comparisons: List[RegionComparison], instructions_limit: float, cycles_limit: float) -> List[str]:
     limits = f"instructions +{instructions_limit:g} %, cycles +{cycles_limit:g} %"
     regressions = [
@@ -154,6 +182,8 @@ def find_regressions(comparisons: List[RegionComparison], instructions_limit: fl
     return [f"REGRESSION in {len(regressions)} region(s) beyond the limits ({limits}): {', '.join(regressions)}"]
 
 
+# Returns the region names the caller explicitly required or, when none were given, every baseline
+# region with measured instructions or cycles samples.
 def required_regions(baseline: Dict[str, dict], options: argparse.Namespace) -> List[str]:
     if options.require_region:
         return list(dict.fromkeys(options.require_region))
@@ -164,6 +194,8 @@ def required_regions(baseline: Dict[str, dict], options: argparse.Namespace) -> 
     ]
 
 
+# Computes the percentage of eligible samples that produced a valid counter reading for a region,
+# falling back to a latency-based denominator for older reports.
 def counter_coverage(region: dict, event: str, scope: str) -> Optional[float]:
     samples = sample_count(event_summary(region, event, scope))
     if "counter_eligible_samples" in region:
@@ -179,6 +211,8 @@ def counter_coverage(region: dict, event: str, scope: str) -> Optional[float]:
     return 100.0 * samples / eligible if eligible else None
 
 
+# Groups per-worker region dicts by region name so the caller can evaluate the weakest worker's
+# coverage for each region separately.
 def worker_regions(report: dict) -> Dict[str, List[dict]]:
     regions = {}
     for worker in report.get("environment", {}).get("worker_counters", []):
@@ -187,6 +221,8 @@ def worker_regions(report: dict) -> Dict[str, List[dict]]:
     return regions
 
 
+# Returns the lowest per-worker coverage percentage across the given worker regions for an event,
+# used to catch a single struggling worker hidden by the aggregate.
 def weakest_worker_coverage(regions: List[dict], event: str, scope: str) -> Optional[float]:
     field = "kernel_events" if scope == "kernel" else "events"
     percentages = []
@@ -200,6 +236,8 @@ def weakest_worker_coverage(regions: List[dict], event: str, scope: str) -> Opti
     return min(percentages, default=None)
 
 
+# Appends a NOT COMPARABLE message when coverage is missing, falls below the requested minimum, or
+# has dropped from baseline to candidate.
 def check_coverage(problems: List[str], name: str, event: str, label: str, original: Optional[float],
                    updated: Optional[float], minimum: Optional[float]) -> None:
     if minimum is not None:
@@ -214,6 +252,8 @@ def check_coverage(problems: List[str], name: str, event: str, label: str, origi
             f"NOT COMPARABLE: {name!r} {event} {label} coverage fell from {original:.2f}% to {updated:.2f}%")
 
 
+# Checks every required region on both sides for matching batch sizes, stable quality, sample
+# counts, cycle percentile exactness, and counter coverage, collecting all comparability problems.
 def coverage_problems(
     baseline: Dict[str, dict], candidate: Dict[str, dict], required: List[str], options: argparse.Namespace,
     baseline_workers: Dict[str, List[dict]], candidate_workers: Dict[str, List[dict]]
@@ -270,6 +310,8 @@ def coverage_problems(
     return problems
 
 
+# argparse type that parses a positive integer sample count and rejects zero or negative values for
+# the minimum sample option.
 def positive_count(argument: str) -> int:
     value = int(argument)
     if value < 1:
@@ -277,6 +319,8 @@ def positive_count(argument: str) -> int:
     return value
 
 
+# argparse type that parses a finite, nonnegative percentage used for growth limits, rejecting
+# infinities, NaN, and negative numbers.
 def percentage(argument: str) -> float:
     value = float(argument)
     if not math.isfinite(value) or value < 0:
@@ -284,6 +328,8 @@ def percentage(argument: str) -> float:
     return value
 
 
+# argparse type that parses a percentage additionally bounded to 100 so counter coverage thresholds
+# stay within the valid range.
 def coverage_percentage(argument: str) -> float:
     value = percentage(argument)
     if value > 100:
@@ -291,6 +337,8 @@ def coverage_percentage(argument: str) -> float:
     return value
 
 
+# Builds the argparse parser describing every cyclemeter compare option and performs the final
+# cross-field validation on interrupt counts.
 def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("baseline", help="JSON report of the code before the change")
@@ -339,6 +387,8 @@ def parse_arguments(arguments: Optional[List[str]]) -> argparse.Namespace:
     return options
 
 
+# Compute per-region changes, apply coverage, noise, interruption and kernel-mode checks, and flag
+# reports with no shared measurable instructions or cycles.
 def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argparse.Namespace):
     baseline = regions_by_name(baseline_report)
     candidate = regions_by_name(candidate_report)
@@ -386,6 +436,8 @@ def evaluate_pair(baseline_report: dict, candidate_report: dict, options: argpar
     return comparisons, problems
 
 
+# Return (lower endpoint, median, upper endpoint). At least six values are required.
+# Correcting for multiple comparisons can require more before even the outer ranks qualify.
 def median_interval(values: List[float], comparisons: int = 1):
     """Invert the two-sided sign test with a Bonferroni correction when requested."""
     if comparisons < 1:
@@ -405,6 +457,8 @@ def median_interval(values: List[float], comparisons: int = 1):
     return ordered[rank - 1], statistics.median(ordered), ordered[-rank]
 
 
+# Compare both endpoints with the one-sided limit. Return REGRESSION if the lower endpoint exceeds
+# it, INCONCLUSIVE if only the upper does, and OK otherwise.
 def classify_interval(lower: float, upper: float, limit: float):
     if lower > limit:
         return "REGRESSION", 1
@@ -413,6 +467,8 @@ def classify_interval(lower: float, upper: float, limit: float):
     return "OK", 0
 
 
+# Collects the environment and per-region settings that must stay identical across paired runs, so
+# later pairs can be rejected when they drift from the first run.
 def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
     env = report.get("environment", {})
     fields = ("counter_access", "measure_one_in", "interrupted_samples_discarded", "timestamp_source",
@@ -432,6 +488,8 @@ def measurement_settings(report: dict, options: argparse.Namespace) -> dict:
     return settings
 
 
+# Collect changes from distinct files with matching settings. If run metadata is present, verify
+# pair identity and check each side against its own first executable fingerprint across pairs.
 def paired_changes(pairs, options):
     if len(pairs) < 6:
         raise ValueError("at least 6 pairs are required for a 95% median interval")
@@ -474,6 +532,8 @@ def paired_changes(pairs, options):
     return series, problems
 
 
+# Drives the multi-pair mode by computing the median-interval verdict per region and event, printing
+# each line and returning an exit status that honours report-only mode.
 def compare_pairs(options: argparse.Namespace) -> int:
     pairs = [(options.baseline, options.candidate), *options.pair]
     series, problems = paired_changes(pairs, options)
@@ -493,6 +553,8 @@ def compare_pairs(options: argparse.Namespace) -> int:
     return 0 if options.report_only else status
 
 
+# Entry point that dispatches to the single-pair or multi-pair path, prints the comparison table,
+# regressions, and problems, and maps the outcome to a process exit code.
 def main(arguments: Optional[List[str]] = None) -> int:
     options = parse_arguments(arguments)
     try:

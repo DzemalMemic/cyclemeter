@@ -13,6 +13,8 @@ namespace
 {
 using Batch = std::function<void(unsigned)>;
 
+/// Sort a copy and average the two central positions for even sizes. This estimator uses a different
+/// convention from region percentiles.
 template <typename Values>
 double median(Values values)
 {
@@ -21,6 +23,8 @@ double median(Values values)
     return (values[middle] + values[(values.size() - 1) / 2]) / 2.0;
 }
 
+/// Reject unsupported confidence, run counts, batch bounds and error targets before any callback can change
+/// application state.
 void validate(const BenchmarkOptions& options)
 {
     if (!(options.target_relative_error > 0 && options.target_relative_error < 1) ||
@@ -39,6 +43,8 @@ public:
     detail::CounterGroup counters{detail::CountingChoice{detail::EventList({HardwareEvent::cycles})}};
     unsigned discarded = 0;
 
+    /// Bracket a batch with cycle reads and CPU checks. Return no count when placement, scheduling or
+    /// counter coverage changes.
     std::optional<double> read(const Batch& batch, unsigned size)
     {
         const int cpu = detail::current_cpu();
@@ -56,6 +62,8 @@ public:
         return static_cast<double>(end - begin);
     }
 
+    /// Retry a rejected window up to eight total attempts, counting each failure so unstable hosts remain
+    /// visible to the caller.
     double sample(const Batch& batch, unsigned size)
     {
         for (int attempt = 0; attempt < 8; ++attempt)
@@ -67,8 +75,12 @@ public:
         throw std::runtime_error("cyclemeter: no uninterrupted counter window");
     }
 
+    /// Take the median of 31 no-op windows to estimate the reader's fixed cost without subtracting it from
+    /// individual batches.
     double empty()
     {
+        // Supply an empty callable to measure the reader's own cost using the same call path as a real
+        // batch.
         const Batch noop = [](unsigned) {};
         std::array<double, 31> costs{};
         for (double& cost : costs)
@@ -77,6 +89,8 @@ public:
     }
 };
 
+/// Prime the largest candidate batch until the time or repetition limit is reached to reduce cold-start
+/// bias.
 void warm_batches(const Batch& batch, unsigned size)
 {
     using Clock = std::chrono::steady_clock;
@@ -89,6 +103,8 @@ void warm_batches(const Batch& batch, unsigned size)
     }
 }
 
+/// Remove the fitted slope and compare residuals with their median intercept. Scale the worst departure by
+/// the step signal.
 double relative_fit_residual(std::array<double, 4> medians, double cycles_per_step)
 {
     for (unsigned i = 0; i < medians.size(); ++i)
@@ -98,7 +114,8 @@ double relative_fit_residual(std::array<double, 4> medians, double cycles_per_st
     return std::max(intercept - *bounds.first, *bounds.second - intercept) / std::max(1.0, cycles_per_step);
 }
 
-// Only the subsequent fixed-size runs enter the interval.
+// Double the candidate step until the pilot meets its target or exhausts its budget. Keep pilot
+// observations out of inference.
 unsigned choose_step(CycleReader& reader, const Batch& batch, const BenchmarkOptions& options, bool& limited)
 {
     using Clock = std::chrono::steady_clock;
@@ -143,6 +160,8 @@ unsigned choose_step(CycleReader& reader, const Batch& batch, const BenchmarkOpt
     }
 }
 
+/// Check three successive five-sample medians for agreement in both elapsed time and cycles before
+/// collecting run slopes.
 WarmupResult warm_cycles(CycleReader& reader, const Batch& batch, unsigned step)
 {
     using Clock = std::chrono::steady_clock;
@@ -171,6 +190,8 @@ WarmupResult warm_cycles(CycleReader& reader, const Batch& batch, unsigned step)
     return {20, false};
 }
 
+/// Shuffle and rotate visits across four sizes, prime each visit, then fit one slope and preserve
+/// largest-batch counts for tails.
 BenchmarkRun measure_run(CycleReader& reader, const Batch& batch, unsigned step, unsigned samples,
                          std::mt19937& random, bool retain_samples, std::vector<double>& largest)
 {
@@ -206,6 +227,8 @@ BenchmarkRun measure_run(CycleReader& reader, const Batch& batch, unsigned step,
 }
 }  // namespace
 
+/// Pair inner and outer means by execution order and center complete quartets in log space. Require at
+/// least three to limit missing data.
 std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet, 4>& quartets)
 {
     std::array<double, 4> log_ratios{};
@@ -213,10 +236,13 @@ std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet,
     auto end = log_ratios.begin();
     for (const auto& quartet : quartets)
     {
+        // Require a present, finite, positive count in each slot before forming a quartet's log ratio.
         if (!std::all_of(quartet.cycles.begin(), quartet.cycles.end(),
                          [](const auto& count) { return count && *count > 0 && std::isfinite(*count); }))
             continue;
 
+        // Average the two positive counts as the smaller plus half the difference to avoid overflowing
+        // their sum.
         const auto mean = [](double first, double second)
         {
             const auto bounds = std::minmax(first, second);
@@ -241,12 +267,15 @@ std::optional<double> paired_cycle_change_percent(const std::array<CycleQuartet,
 
 namespace
 {
+/// Require a finite percentage above minus 100 so its implied ratio is positive and can be logged.
 bool valid_change(const std::optional<double>& change)
 {
     return change && std::isfinite(*change) && *change > -100.0;
 }
 }  // namespace
 
+/// Score equal-work trials by upper-quartile log error and time per valid attempt, penalizing slow windows
+/// and drift together.
 std::optional<unsigned> choose_cycle_window(const std::array<CycleWindowTrials, 4>& trials)
 {
     std::optional<unsigned> selected;
@@ -278,7 +307,11 @@ std::optional<unsigned> choose_cycle_window(const std::array<CycleWindowTrials, 
     return selected;
 }
 
-std::optional<double> paired_cycle_groups_percent(const std::vector<std::optional<double>>& group_changes)
+namespace
+{
+/// Keep invalid groups in the coverage denominator. Center valid log changes by median or trimmed mean
+/// before returning a percentage.
+std::optional<double> combine_groups(const std::vector<std::optional<double>>& group_changes, bool trim)
 {
     std::vector<double> logs;
     logs.reserve(group_changes.size());
@@ -287,10 +320,37 @@ std::optional<double> paired_cycle_groups_percent(const std::vector<std::optiona
             logs.push_back(std::log1p(*change / 100.0));
     if (logs.empty() || group_changes.size() - logs.size() > group_changes.size() / 10)
         return std::nullopt;
-    const double result = 100.0 * std::expm1(median(std::move(logs)));
+    double center = 0.0;
+    if (trim && logs.size() >= 10)
+    {
+        std::sort(logs.begin(), logs.end());
+        const auto tail = logs.size() / 5;
+        for (std::size_t i = tail; i < logs.size() - tail; ++i)
+            center += logs[i];
+        center /= static_cast<double>(logs.size() - 2 * tail);
+    }
+    else
+        center = median(std::move(logs));
+    const double result = 100.0 * std::expm1(center);
     return std::isfinite(result) && result > -100.0 ? std::optional<double>{result} : std::nullopt;
 }
+}  // namespace
 
+/// Use the log median to produce one process observation while limiting the influence of extreme groups.
+std::optional<double> paired_cycle_groups_percent(const std::vector<std::optional<double>>& group_changes)
+{
+    return combine_groups(group_changes, false);
+}
+
+/// Trim both log tails for ten or more usable groups and fall back to the log median for smaller
+/// populations.
+std::optional<double> trimmed_cycle_groups_percent(const std::vector<std::optional<double>>& group_changes)
+{
+    return combine_groups(group_changes, true);
+}
+
+/// Project the cost of doubling the latest candidate. Stop at the budget only if a finite fallback can be
+/// used.
 bool detail::pilot_budget_exhausted(std::chrono::steady_clock::duration elapsed,
                                     std::chrono::steady_clock::duration last_candidate,
                                     bool has_fallback) noexcept
@@ -299,6 +359,8 @@ bool detail::pilot_budget_exhausted(std::chrono::steady_clock::duration elapsed,
     return has_fallback && elapsed + 2 * last_candidate >= std::chrono::milliseconds(500);
 }
 
+/// Compare the weakest incremental signal with empty cost, within-size spread and fit residual so a quiet
+/// but tiny step cannot pass.
 double detail::pilot_score(PilotSamples counts, double empty, double target)
 {
     std::array<double, 4> medians{};
@@ -320,10 +382,14 @@ double detail::pilot_score(PilotSamples counts, double empty, double target)
     return std::max(spread / signal, relative_fit_residual(medians, batch_slope(medians, 1)));
 }
 
+/// Estimate incremental cycles per operation from all pairs of batch medians. A positive step gives each
+/// difference a nonzero divisor.
 double detail::batch_slope(const std::array<double, 4>& medians, unsigned step)
 {
     if (!step)
         throw std::invalid_argument("cyclemeter: zero batch step");
+    // Every pair of sizes gives a rise in cycles divided by a rise in operations.
+    // A fixed read cost cancels in the difference. Keep all six slopes for the median.
     std::array<double, 6> slopes{};
     unsigned index = 0;
     for (unsigned i = 0; i < 4; ++i)
@@ -332,6 +398,8 @@ double detail::batch_slope(const std::array<double, 4>& medians, unsigned step)
     return median(slopes);
 }
 
+/// Invert the two-sided binomial tails at the requested confidence to select ranks for the median of
+/// independent run slopes.
 std::pair<double, double> detail::median_interval(std::vector<double> values, double confidence)
 {
     if (values.size() < 9 || values.size() > 101 || !(confidence >= 0.90 && confidence <= 0.99))
@@ -351,6 +419,8 @@ std::pair<double, double> detail::median_interval(std::vector<double> values, do
     return {values[k - 1], values[n - k]};
 }
 
+/// Plan or reuse the step, warm the largest size and aggregate independent run estimates. Keep raw counts
+/// separate from the fitted slope.
 BenchmarkResult benchmark_batches(std::string_view name, const Batch& batch, const BenchmarkOptions& options)
 {
     validate(options);
@@ -374,6 +444,7 @@ BenchmarkResult benchmark_batches(std::string_view name, const Batch& batch, con
     result.runs.reserve(options.runs);
     slopes.reserve(options.runs);
     residuals.reserve(options.runs);
+    // Bound the rejection rate to the same runs that supply the accepted window count.
     const unsigned previous_discards = reader.discarded;
     for (unsigned i = 0; i < options.runs; ++i)
     {
@@ -419,6 +490,8 @@ BenchmarkResult benchmark_batches(std::string_view name, const Batch& batch, con
     return result;
 }
 
+/// Print the quality label first and include cycle estimates only when runs exist, so unavailable access
+/// cannot look like zero cost.
 void BenchmarkResult::print(std::ostream& out) const
 {
     out << name << "  " << quality;
@@ -429,5 +502,6 @@ void BenchmarkResult::print(std::ostream& out) const
     out << '\n';
 }
 
+/// Use the stream overload for console output to keep both renderings consistent.
 void BenchmarkResult::print() const { print(std::cout); }
 }  // namespace cyclemeter

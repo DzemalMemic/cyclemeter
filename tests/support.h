@@ -19,9 +19,12 @@ void measure_spin(std::string_view region_name, int rounds, int samples);
 /// The current statistics of one region; fails the test when the region is unknown.
 RegionReport measured(std::string_view region_name);
 
-/// Samples the region has seen, whether or not they made it into the statistics.
+/// Start with retained latency samples. Add interrupted samples only when the current policy discards
+/// them. This helper assumes valid timestamps and an unchanged policy.
 std::uint64_t executions_of(const RegionReport& region);
 
+/// Probe the current reporting environment with a small measurement so hardware-dependent tests can skip
+/// unavailable counters.
 bool has_hardware_counters();
 }  // namespace cyclemeter::test
 
@@ -35,9 +38,11 @@ bool has_hardware_counters();
 
 /// ThreadSanitizer runs its own bookkeeping inside every measured block, so exact counts are not the block's.
 #if defined(CYCLEMETER_TEST_UNDER_THREAD_SANITIZER)
+/// Skip exact-count assertions when ThreadSanitizer instruments the measured work.
 #define SKIP_EXACT_COUNTS_UNDER_THREAD_SANITIZER() \
     GTEST_SKIP() << "ThreadSanitizer adds its own instructions to the block"
 #else
+/// Leave the assertion path enabled when the build does not detect ThreadSanitizer.
 #define SKIP_EXACT_COUNTS_UNDER_THREAD_SANITIZER() static_cast<void>(0)
 #endif
 
@@ -50,15 +55,19 @@ bool has_hardware_counters();
 #endif
 
 /// Under AddressSanitizer a begin/end pair costs a different number of instructions at each call site
-/// (measured: between 6 and 39 apart), so a block with measurements inside cannot be compared to the
-/// instruction with the same block without them.
+/// (observed differences of 6 to 39 instructions). This prevents an instruction-for-instruction
+/// comparison of a block with and without nested measurements.
 #if defined(CYCLEMETER_TEST_UNDER_ADDRESS_SANITIZER)
+/// Skip nested count comparisons when AddressSanitizer changes the cost of the individual measurement
+/// sites.
 #define SKIP_NESTED_COUNTS_UNDER_ADDRESS_SANITIZER() \
     GTEST_SKIP() << "AddressSanitizer makes the cost of a measurement depend on its call site"
 #else
+/// Let nested count checks proceed in builds without AddressSanitizer.
 #define SKIP_NESTED_COUNTS_UNDER_ADDRESS_SANITIZER() static_cast<void>(0)
 #endif
 
+/// Probe before asserting hardware counts so the test skips a latency-only environment.
 #define SKIP_WITHOUT_HARDWARE_COUNTERS()              \
     if (!::cyclemeter::test::has_hardware_counters()) \
     GTEST_SKIP() << "this machine exposes no hardware counters to the process"

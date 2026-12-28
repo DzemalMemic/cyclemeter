@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(cyclemeter
-    VERSION 0.1.2
+    VERSION 0.1.3
     DESCRIPTION "Measures the CPU cost of code blocks with hardware performance counters"
     LANGUAGES CXX)
 
@@ -21,6 +21,8 @@ if(CYCLEMETER_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Apply private warnings only to top-level GNU or Clang builds so embedding projects keep their own
+# warning policy.
 function(cyclemeter_enable_warnings target)
     if(CYCLEMETER_IS_TOP_LEVEL AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)

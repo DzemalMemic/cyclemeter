@@ -5,6 +5,8 @@ from statistics import median
 root = Path("history")
 
 
+# Load the matching rows for a study and arm from the history directory and return the median A/B
+# interval width in percentage points, tolerating alternate column names across files.
 def widths(study, host, mode):
     with (root / (study + ".csv")).open() as f:
         rows = [
@@ -28,6 +30,8 @@ def widths(study, host, mode):
     )
 
 
+# Yield one row per earlier within-study change, pairing before and after arm names for each host
+# and formatting both A/B widths with their relative change for the history table.
 def comparisons():
     for label, name, before, after in [
         ("Quartet to adjacent pairs, replay", "adjacent", "1", "adjacent"),

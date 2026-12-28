@@ -15,6 +15,8 @@ import sys
 import time
 
 
+# Parses a comma- and dash-delimited CPU list such as 0-3,5 into a set of logical CPU numbers,
+# rejecting malformed or reversed ranges.
 def parse_cpu_list(text):
     result = set()
     for part in text.strip().split(","):
@@ -28,6 +30,8 @@ def parse_cpu_list(text):
     return result
 
 
+# Returns the SMT sibling CPUs of the given CPU as read from sysfs, or None when the topology file
+# is unavailable.
 def sibling_cpus(cpu):
     path = Path(f"/sys/devices/system/cpu/cpu{cpu}/topology/thread_siblings_list")
     try:
@@ -36,6 +40,8 @@ def sibling_cpus(cpu):
         return None
 
 
+# Read per-CPU totals and idle time from /proc/stat, treating iowait as idle so successive snapshots
+# can be converted to busy percentages.
 def cpu_times():
     result = {}
     for line in Path("/proc/stat").read_text().splitlines():
@@ -47,6 +53,8 @@ def cpu_times():
     return result
 
 
+# Computes the busy percentage per CPU from two cpu_times snapshots, skipping CPUs whose counters
+# went backwards or produced a zero window.
 def busy_percentages(start, end):
     result = {}
     for cpu in start.keys() & end.keys():
@@ -57,17 +65,28 @@ def busy_percentages(start, end):
     return result
 
 
-def select_cpu(allowed, loads, siblings):
+def select_stable_cpu(allowed, windows, siblings):
+    """Prefer complete topology and avoid a busy period hidden by a quiet mean."""
     scores = []
     for cpu in allowed:
         family = {cpu} | (siblings.get(cpu) or set())
-        if family <= loads.keys():
-            scores.append((sum(loads[index] for index in family), loads[cpu], cpu))
+        if windows and all(family <= loads.keys() for loads in windows):
+            pressure = [sum(loads[index] for index in family) for loads in windows]
+            scores.append((siblings.get(cpu) is None, max(pressure), sum(pressure),
+                           sum(loads[cpu] for loads in windows), cpu))
     if not scores:
         raise ValueError("no CPU has a complete utilization sample")
     return min(scores)[-1]
 
 
+# Thin wrapper over select_stable_cpu that evaluates a single busy-window sample when the caller
+# does not need multiple windows.
+def select_cpu(allowed, loads, siblings):
+    return select_stable_cpu(allowed, [loads], siblings)
+
+
+# Resolves the caller's CPU choice. Validates a numeric CPU against the affinity mask and, for auto,
+# picks the quietest allowed CPU from three short utilization windows.
 def resolve_cpu(value):
     if not hasattr(os, "sched_getaffinity"):
         raise ValueError("Linux CPU affinity required")
@@ -75,9 +94,14 @@ def resolve_cpu(value):
     if value == "auto":
         siblings = {cpu: sibling_cpus(cpu) for cpu in allowed}
         start = cpu_times()
-        time.sleep(0.25)
-        cpu = select_cpu(allowed, busy_percentages(start, cpu_times()), siblings)
-        print(f"Selected CPU {cpu} from a 250 ms utilization sample", file=sys.stderr)
+        windows = []
+        for _ in range(3):
+            time.sleep(0.1)
+            end = cpu_times()
+            windows.append(busy_percentages(start, end))
+            start = end
+        cpu = select_stable_cpu(allowed & os.sched_getaffinity(0), windows, siblings)
+        print(f"Selected CPU {cpu} from three 100 ms utilization samples", file=sys.stderr)
         return cpu
     cpu = int(value)
     if cpu not in allowed:
@@ -85,6 +109,8 @@ def resolve_cpu(value):
     return cpu
 
 
+# Read CPU and kernel metadata for the run envelope, including CPU number, machine architecture,
+# model, SMT siblings, governor and hypervisor flag.
 def host_info(cpu):
     for block in Path("/proc/cpuinfo").read_text().split("\n\n"):
         fields = dict(line.split(":", 1) for line in block.splitlines() if ":" in line)
@@ -118,9 +144,13 @@ def interrupt_count(path, cpu):
     return sum(counts) if counts else None
 
 
+# Captures the per-CPU counters (frequency, CPU time, interrupts, softirqs, sibling times) needed
+# later to summarise noise across a single measurement window.
 def cpu_snapshot(cpu):
     directory = Path(f"/sys/devices/system/cpu/cpu{cpu}/cpufreq")
 
+    # Reads a single sysfs integer counter from the cpufreq directory, returning None when the file
+    # is missing or malformed.
     def read_counter(name):
         try:
             return int((directory / name).read_text())
@@ -129,21 +159,26 @@ def cpu_snapshot(cpu):
 
     siblings = sibling_cpus(cpu)
     try:
-        times = cpu_times() if siblings else {}
+        times = cpu_times()
     except (OSError, ValueError):
         times = {}
     sibling_times = {i: times[i] for i in siblings} if siblings and siblings <= times.keys() else None
-    return {"sibling_times": sibling_times,
+    return {"sibling_times": sibling_times, "cpu_time": times.get(cpu),
             "frequency_khz": read_counter("scaling_cur_freq"),
             "frequency_transitions": read_counter("stats/total_trans"),
             "interrupts": interrupt_count("/proc/interrupts", cpu),
             "softirqs": interrupt_count("/proc/softirqs", cpu)}
 
 
+# Produces the noise summary (frequency drift, local and sibling busyness, interrupt and softirq
+# deltas) between two cpu_snapshot readings for the saved run record.
 def noise_summary(start, end):
     first, last = start["frequency_khz"], end["frequency_khz"]
     result = {"start_khz": first, "end_khz": last,
               "frequency_change_percent": 100 * abs(last - first) / first if first and last else None}
+    result["cpu_busy_percent"] = None
+    if start.get("cpu_time") and end.get("cpu_time"):
+        result["cpu_busy_percent"] = busy_percentages({0: start["cpu_time"]}, {0: end["cpu_time"]}).get(0)
     first_times, last_times = start.get("sibling_times"), end.get("sibling_times")
     result["smt_busy_percent"] = None
     if first_times and last_times and first_times.keys() == last_times.keys():
@@ -156,6 +191,8 @@ def noise_summary(start, end):
     return result
 
 
+# Executes one before/after pair on the pinned CPU, alternating order by pair index, capturing
+# snapshots and metadata, and writing each JSON report with its run envelope.
 def collect_pair(options, commands, pair, *, object_pairs_hook=None):
     paths = {}
     order = ("before", "after") if pair % 2 else ("after", "before")
@@ -182,6 +219,8 @@ def collect_pair(options, commands, pair, *, object_pairs_hook=None):
     return paths
 
 
+# Runs the requested number of before/after pairs through collect_pair, then invokes
+# compare_reports.py (or cyclemeter-compare) with every recorded file and any extra compare options.
 def run(options):
     options.cpu = resolve_cpu(options.cpu)
     if options.pairs < 6:
@@ -202,6 +241,8 @@ def run(options):
     return subprocess.run([sys.executable, str(compare), *arguments, *options.compare_options]).returncode
 
 
+# Entry point for run_pairs.py that parses command line options, delegates to run, and converts
+# expected failures into exit status 2.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cpu", required=True, help="logical CPU number or auto")

@@ -10,6 +10,9 @@ EVENTS = ("cycles", "instructions")
 WINDOWS = 10
 
 
+# Require one perf stat row each for cycles and instructions. Missing, unexpected or duplicate rows
+# raise ValueError. If both rows exist but either count is invalid or coverage differs from 100%,
+# return (0, 0) to mark an unusable window.
 def parse_counts(output):
     counts = {}
     for line in output.splitlines():
@@ -35,6 +38,8 @@ def parse_counts(output):
     return tuple(counts[event] for event in EVENTS) if all(counts.values()) else (0, 0)
 
 
+# Waits briefly on a pipe for an expected acknowledgement token, raising if the read times out or
+# returns the wrong bytes so the controller stays synchronized with its child.
 def message(fd, expected):
     if not select.select([fd], [], [], 1.8)[0]:
         raise ValueError(f"timed out waiting for {expected!r}")
@@ -43,18 +48,24 @@ def message(fd, expected):
         raise ValueError(f"expected {expected!r}, received {response!r}")
 
 
+# Terminate a lingering subprocess and drain its pipes so cleanup can collect its status and
+# remaining output after an error.
 def stop(proc):
     if proc.poll() is None:
         proc.kill()
     proc.communicate()
 
 
+# Rewind the shared stats memfd and read it through a duplicate. Closing the stream leaves the
+# original descriptor open. The two handles share a file offset.
 def read_statistics(fd):
     os.lseek(fd, 0, os.SEEK_SET)
     with os.fdopen(os.dup(fd), encoding="utf-8") as stream:
         return stream.read()
 
 
+# Drives one perf stat invocation across a workload window by enabling counters around the
+# workload's request and acknowledge handshake and returning the parsed counts.
 def measure_window(
     pid, workload_requests, workload_acknowledges, perf_command, perf_ack, stats
 ):
@@ -112,6 +123,9 @@ def measure_window(
         stop(proc)
 
 
+# Create the control pipes and stats memfd before launching the workload. Collect ten windows,
+# return workload output and counter pairs, then clean up the child and descriptors in the finally
+# blocks.
 def run_perf_on_controller(args):
     request_read, request_write = os.pipe()
     response_read, response_write = os.pipe()
@@ -168,6 +182,8 @@ def run_perf_on_controller(args):
             os.close(fd)
 
 
+# Pins the controller to its dedicated CPU and launches the workload under taskset on the single
+# worker CPU, restoring the original affinity on exit.
 def run_perf(args):
     worker_cpus = os.sched_getaffinity(0)
     if len(worker_cpus) != 1:

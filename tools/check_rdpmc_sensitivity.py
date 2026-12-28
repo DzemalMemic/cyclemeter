@@ -26,6 +26,8 @@ SAMPLE_PAUSE_SECONDS = 0.4
 INTERRUPTED_WINDOW_ERROR = "cyclemeter: no uninterrupted counter window"
 
 
+# Accept only a positive finite cycles-per-operation estimate from the required RDPMC window count
+# and fixed batch, with no pilot limit.
 def cycle_estimate(report: dict) -> float:
     if report.get("backend") != "user_space":
         raise ValueError(f"expected RDPMC, got {report.get('backend')!r}")
@@ -38,6 +40,8 @@ def cycle_estimate(report: dict) -> float:
     return estimate
 
 
+# Fail a false A/A regression or missed positive control first. Otherwise propagate an inconclusive
+# status before accepting the combined result.
 def check_status(aa_status: int, positive_status: int) -> int:
     if aa_status == 1 or positive_status == 0:
         return 1
@@ -46,6 +50,8 @@ def check_status(aa_status: int, positive_status: int) -> int:
     return 0
 
 
+# Shuffle balanced series and side orders with a fixed seed to spread time-order effects
+# reproducibly across controls.
 def pair_order():
     rng = random.Random(SEED)
     directions = {}
@@ -59,10 +65,14 @@ def pair_order():
             yield index + 1, series, directions[series][index]
 
 
+# Store readable UTF-8 evidence with non-finite JSON numbers disallowed so downstream analysis can
+# parse each file strictly.
 def save(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
+# Run both sides pinned to one CPU, adding one round only to the positive candidate. Retry the whole
+# pair once for the recognized interrupted-window failure and return percent change.
 def measure_pair(benchmark: Path, cpu: int, environment: dict, index: int, series: str, order: tuple):
     can_retry = True
     while True:
@@ -105,6 +115,8 @@ def measure_pair(benchmark: Path, cpu: int, environment: dict, index: int, serie
             return reports, change
 
 
+# Save raw pairs and classify each series from its median interval. Include binary identity and host
+# details with the combined status for later checks.
 def run_check(benchmark: Path, cpu: int, output: Path) -> int:
     benchmark = benchmark.resolve()
     digest = hashlib.sha256(benchmark.read_bytes()).hexdigest()
@@ -138,6 +150,8 @@ def run_check(benchmark: Path, cpu: int, output: Path) -> int:
     return status
 
 
+# Resolve the CPU and paths, run the sensitivity check and return status 2 for invalid or
+# inaccessible inputs that prevent comparison.
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("benchmark", type=Path, help="path to cyclemeter_accuracy")

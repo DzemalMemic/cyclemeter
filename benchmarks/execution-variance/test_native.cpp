@@ -1,4 +1,4 @@
-// Test the process score on the mirrored 16-window schedule.
+// Test process_change on the mirrored 16-window schedule.
 #include "native.h"
 #include <array>
 #include <cassert>
@@ -11,6 +11,8 @@ using Counts = std::array<double, 16>;
 static constexpr Order kSched = {false, true,  false, true,  false, true,  false, true,
                                  true,  false, true,  false, true,  false, true,  false};
 
+/// Repeat the mirrored 16-window schedule or its complement in all 48 groups to control the sign of the
+/// comparison.
 static std::array<Order, 48> make_orders(bool complement = false)
 {
     std::array<Order, 48> o{};
@@ -19,6 +21,8 @@ static std::array<Order, 48> make_orders(bool complement = false)
             g[i] = complement ? !kSched[i] : kSched[i];
     return o;
 }
+/// Returns 48 count groups all filled with the same positive value so tests can start from a perfectly flat
+/// baseline before applying targeted perturbations.
 static std::array<Counts, 48> make_counts(double v = 1.0)
 {
     std::array<Counts, 48> c{};
@@ -27,6 +31,9 @@ static std::array<Counts, 48> make_counts(double v = 1.0)
     return c;
 }
 
+/// Check process_change with flat and varying baselines, B scaling, sign reversal and the 43/44 group
+/// boundary. One invalid quartet containing NaN can be skipped. A zero scale or another invalid quartet
+/// containing infinity leaves no estimate.
 int main()
 {
     auto orders = make_orders();

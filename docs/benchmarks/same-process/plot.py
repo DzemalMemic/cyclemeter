@@ -40,16 +40,22 @@ plt.rcParams.update({
 })
 
 
+# Opens a CSV file from the script directory and returns its rows as dictionaries for the
+# same-process figure builders.
 def read_csv(name):
     with (ROOT / name).open(encoding="utf-8", newline="") as source:
         return list(csv.DictReader(source))
 
 
+# Returns a Matplotlib Line2D legend handle styled with the tool's color and label so the shared
+# legends stay consistent across figures.
 def tool_handle(key):
     label, color = TOOLS[key]
     return Line2D([], [], marker="o", linestyle="none", color=color, label=label)
 
 
+# Writes the figure title, subtitle and footer caption at fixed positions, then saves the PNG and
+# closes the figure to keep the three figure builders uniform.
 def finish(fig, title, subtitle, caption, filename):
     fig.text(0.07, 0.94, title, fontsize=21, fontweight="bold")
     fig.text(0.07, 0.88, subtitle, color=MUTED)
@@ -58,6 +64,9 @@ def finish(fig, title, subtitle, caption, filename):
     plt.close(fig)
 
 
+# Builds the cross-host precision figure by plotting median interval widths for Cyclemeter and
+# Google Benchmark on each workload and host on a shared log axis, annotating detection counts out
+# of six.
 def cross_host(rows):
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.65), sharex=True)
     fig.subplots_adjust(left=0.15, right=0.88, bottom=0.21, top=0.67, wspace=0.6)
@@ -65,6 +74,7 @@ def cross_host(rows):
                loc="upper left", bbox_to_anchor=(0.06, 0.845), frameon=False, ncol=2)
     for ax, (host, title) in zip(axes, (("amd", "AMD Ryzen 5 3600XT"), ("intel", "Intel Core i7-7500U"))):
         ax.set_title(title, loc="left", pad=25, fontweight="bold")
+        # Display the CSV key branch as Branching while preserving the workload order.
         ax.set_yticks(range(len(WORKLOADS)), map(str.capitalize, ("arithmetic", "branching", "memory")))
         ax.set_ylim(2.55, -0.55)
         ax.tick_params(axis="y", length=0)
@@ -94,6 +104,9 @@ def cross_host(rows):
            "cross-host.png")
 
 
+# Builds the AMD arithmetic figure showing initial and repeat series side by side, drawing
+# per-session median points and corrected intervals with filled markers for detections and hollow
+# markers for inconclusive runs.
 def amd_arithmetic(first, repeat):
     fig, axes = plt.subplots(1, 2, figsize=(12, 5.25), sharex=True, sharey=True)
     fig.subplots_adjust(left=0.13, right=0.96, bottom=0.18, top=0.72, wspace=0.19)
@@ -112,6 +125,8 @@ def amd_arithmetic(first, repeat):
         ax.set_ylim(6.55, 0.45)
         ax.set_xlabel("Cycle change (%)")
         ax.xaxis.set_major_locator(MaxNLocator(5))
+        # Format each horizontal tick to three decimals so neighboring percentage values can be
+        # distinguished.
         ax.xaxis.set_major_formatter(FuncFormatter(lambda x, _: f"{x:.3f}"))
         ax.tick_params(axis="y", length=0)
         ax.grid(axis="x", color=GRID)
@@ -129,6 +144,9 @@ def amd_arithmetic(first, repeat):
            "amd-arithmetic.png")
 
 
+# Compare retired-instruction changes for one extra round and paired cycle changes relative to
+# Cyclemeter RDPMC. The dashed reference uses the data. Tick labels and the caption assume 576
+# extra instructions per 48-call window in this study.
 def counter_diagnostics(rows):
     fig, (instructions, differences) = plt.subplots(1, 2, figsize=(12, 4.7))
     fig.subplots_adjust(left=0.23, right=0.97, bottom=0.23, top=0.73, wspace=0.66)
@@ -170,6 +188,8 @@ def counter_diagnostics(rows):
            "counter-diagnostics.png")
 
 
+# Entry point that reads the cross-host, AMD rerun and counter diagnostic CSVs and invokes the three
+# figure builders to regenerate all same-process images.
 def main():
     first = read_csv("cross-host-sessions.csv")
     repeat = read_csv("amd-rerun-sessions.csv")

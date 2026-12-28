@@ -8,6 +8,9 @@ from decimal import Decimal
 from pathlib import Path
 
 
+# For an eligible A/A interval containing zero, test whether 1.0001 * low_pct + 0.01
+# is strictly positive. Otherwise report INCONCLUSIVE. The six-tool data set uses
+# six numbered sessions per host, method and workload, validated in main.
 def replay(row):
     """A positive scale preserves the sign-test order statistics, including the lower endpoint."""
     if row["case"] != "aa":
@@ -25,6 +28,8 @@ def replay(row):
     return "DETECTED" if shifted_low > 0 else "INCONCLUSIVE"
 
 
+# Loads an A/A sessions CSV, applies replay() to the six sessions of each (host, method, workload)
+# group, and prints DETECTED and INCONCLUSIVE counts per group.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sessions", type=Path)

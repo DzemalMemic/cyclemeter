@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <iostream>
 
+/// Request cycles and instructions, run a volatile recurrence in 256 scopes and print JSON so a caller can
+/// inspect backend availability and coverage.
 int main()
 {
     cyclemeter::Options options;

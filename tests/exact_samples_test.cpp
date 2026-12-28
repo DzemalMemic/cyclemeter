@@ -14,9 +14,13 @@ namespace
 {
 constexpr std::uint32_t kExactLimit = 5;
 
+/// Fixture that each test configures with a small exact-samples capacity and keeps interrupted samples, to
+/// probe exact-percentile accounting.
 class ExactSamplesTest : public ::testing::Test
 {
 protected:
+    /// Installs the small per-region exact-sample limit and disables interrupted-sample discarding, then
+    /// resets state so each test starts empty.
     void SetUp() override
     {
         Options options;
@@ -27,9 +31,14 @@ protected:
     }
 };
 
+// Two worker samples plus three on the calling thread fill the exact limit of five. The sixth forces
+// histogram percentiles for the merged latency distributions. After reset a new observation can use
+// exact percentiles again.
 TEST_F(ExactSamplesTest, MergedWorkersUseExactPercentilesUntilTheWholeRegionExceedsTheLimit)
 {
     const char* name = "exact_samples.shared";
+    // Contribute two observations on another worker so the test can check the retention limit after
+    // merging.
     std::thread([&] { measure_spin(name, 10, 2); }).join();
     measure_spin(name, 10, 3);
 
@@ -53,6 +62,8 @@ TEST_F(ExactSamplesTest, MergedWorkersUseExactPercentilesUntilTheWholeRegionExce
     EXPECT_TRUE(measured(name).latency_ns.percentiles_exact);
 }
 
+// Once a thread has measured, a configure() that changes the exact-samples cap is rejected and the
+// environment keeps the original capacity.
 TEST_F(ExactSamplesTest, ExactCapacityCannotChangeAfterMeasuring)
 {
     measure_spin("exact_samples.configuration", 10, 2);

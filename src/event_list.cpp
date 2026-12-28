@@ -8,6 +8,8 @@
 
 namespace cyclemeter::detail
 {
+/// Lay out primary slots before kernel slots and reject duplicates within each scope to preserve an
+/// unambiguous merge order.
 EventList::EventList(const std::vector<HardwareEvent>& events,
                      const std::vector<HardwareEvent>& kernel_events)
     : m_kernel_start(events.size())
@@ -17,6 +19,8 @@ EventList::EventList(const std::vector<HardwareEvent>& events,
         throw std::invalid_argument("cyclemeter: primary and kernel events use at most " +
                                     std::to_string(kMaxHardwareEvents));
     }
+    // Add the requested events to one counting scope in order and reject duplicates within this scope
+    // before assigning each slot.
     const auto append = [&](const std::vector<HardwareEvent>& selected, bool kernel_only)
     {
         for (const HardwareEvent event : selected)
@@ -31,6 +35,8 @@ EventList::EventList(const std::vector<HardwareEvent>& events,
     append(kernel_events, true);
 }
 
+/// Search only the requested section, including during construction when the primary prefix may still be
+/// incomplete.
 std::size_t EventList::slot_of(HardwareEvent event, bool kernel_only) const noexcept
 {
     const HardwareEvent* split = begin() + std::min(m_kernel_start, m_size);
@@ -39,6 +45,8 @@ std::size_t EventList::slot_of(HardwareEvent event, bool kernel_only) const noex
     return found != last ? static_cast<std::size_t>(found - begin()) : kNoSlot;
 }
 
+/// Compare scope boundaries as well as ordered events so two different counting policies cannot share a
+/// worker layout.
 bool operator==(const EventList& left, const EventList& right) noexcept
 {
     return left.m_kernel_start == right.m_kernel_start &&

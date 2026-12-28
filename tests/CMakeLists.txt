@@ -1,3 +1,5 @@
+# Register the runtime and report checks with CTest, including platform and tool-specific checks
+# when their prerequisites are available.
 find_package(GTest REQUIRED)
 include(GoogleTest)
 
@@ -38,6 +40,7 @@ gtest_discover_tests(cyclemeter_kernel_mode_test)
 add_executable(cyclemeter_split_counters_test split_counters_test.cpp support.cpp)
 target_link_libraries(cyclemeter_split_counters_test PRIVATE cyclemeter::cyclemeter GTest::gtest GTest::gtest_main)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CYCLEMETER_FORCE_PORTABLE)
+    # The native Linux tests inspect the internal perf_event_attr setup for both counting scopes.
     target_compile_definitions(cyclemeter_split_counters_test PRIVATE CYCLEMETER_TEST_PERF_ATTRIBUTES)
     target_include_directories(cyclemeter_split_counters_test PRIVATE ${PROJECT_SOURCE_DIR}/src)
 endif()

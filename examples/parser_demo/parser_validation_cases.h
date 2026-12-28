@@ -8,6 +8,8 @@
 namespace cyclemeter::parser_demo
 {
 
+/// Pair a record with its expected parse result so staged and single-pass builds can use the same
+/// acceptance cases.
 struct ParserValidationCase
 {
     std::string_view record;
@@ -44,6 +46,7 @@ inline constexpr std::array parser_validation_cases{
     ParserValidationCase{"1,2,3x", std::nullopt},
     ParserValidationCase{"0x1,2,3", std::nullopt},
 
+    // Reject U+FF11 FULLWIDTH DIGIT ONE. This parser accepts only ASCII decimal digits.
     ParserValidationCase{"\xEF\xBC\x91,2,3", std::nullopt},
 
     // Rejected: embedded NUL byte, parsed via explicit length.

@@ -6,6 +6,8 @@
 #include <cassert>
 #include <csignal>
 
+/// Reads per-thread resource usage and throws on failure so callers can snapshot voluntary and involuntary
+/// switch counts around a measurement block.
 rusage usage()
 {
     rusage r{};
@@ -14,6 +16,8 @@ rusage usage()
     return r;
 }
 
+/// Use sleep and a busy child to exercise voluntary and involuntary scheduling paths and check the recorded
+/// switches on a live host.
 int main()
 try
 {

@@ -35,6 +35,8 @@ MUTED = "#425c70"
 RULE = "#d8e2ea"
 
 
+# Index each arm, workload, case, estimator and session exactly once. Require DETECTED rows to have
+# a positive-control case and an interval. Check paired estimators share accepted attempts.
 def load_sessions(path):
     with path.open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))
@@ -62,11 +64,15 @@ def load_sessions(path):
     return indexed
 
 
+# Writes the shared figure title and subtitle at the top-left of the canvas so both the precision
+# and detection charts present a consistent header block.
 def header(fig, title, subtitle):
     fig.text(0.05, 0.94, title, fontsize=21, fontweight="bold")
     fig.text(0.05, 0.89, subtitle, fontsize=10, color=MUTED)
 
 
+# Configures the vertical axis for a per-configuration lane chart by applying the configuration
+# labels, inverting the limits top-down and adding a light vertical grid used by both plots.
 def rows_axis(ax):
     ax.set_yticks(range(len(CONFIGURATIONS)), tuple(CONFIGURATIONS.values()))
     ax.set_ylim(len(CONFIGURATIONS) - 0.5, -0.5)
@@ -75,6 +81,9 @@ def rows_axis(ax):
     ax.grid(axis="x", color=RULE, linewidth=0.6)
 
 
+# Draws the Intel precision figure by plotting paired pooled and quartet-median interval widths per
+# session on each configuration row, overlaying their medians and annotating how many of six
+# sessions produced an interval.
 def plot_precision(sessions):
     fig, ax = plt.subplots(figsize=(11.5, 5.3))
     fig.subplots_adjust(left=0.29, right=0.9, top=0.78, bottom=0.16)
@@ -116,6 +125,9 @@ def plot_precision(sessions):
     plt.close(fig)
 
 
+# Counts a method group as detected, inconclusive with interval and inconclusive without interval,
+# using the embedded replay-containment check when scoring the A/A case rather than the DETECTED
+# verdict.
 def outcome_counts(rows, replay):
     intervals = [row for row in rows if row["width_pp"]]
     if replay:
@@ -126,6 +138,9 @@ def outcome_counts(rows, replay):
     return detected, len(intervals) - detected, len(rows) - len(intervals)
 
 
+# Draws the detection figure as stacked horizontal bars of outcome counts for each configuration,
+# side by side for the physical control and the A/A replay, with one lane per estimator and in-bar
+# count labels.
 def plot_detection(sessions):
     fig, axes = plt.subplots(1, 2, sharey=True, figsize=(11.5, 5.55))
     fig.subplots_adjust(left=0.29, right=0.97, top=0.75, bottom=0.16, wspace=0.28)
@@ -159,6 +174,8 @@ def plot_detection(sessions):
     plt.close(fig)
 
 
+# Applies the shared Matplotlib styling, loads the validated session index and invokes both the
+# precision and detection renderers so running the script rebuilds every Intel quartet figure.
 def main():
     plt.rcParams.update({
         "font.family": "DejaVu Sans",

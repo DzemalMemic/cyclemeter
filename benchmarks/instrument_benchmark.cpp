@@ -1,5 +1,5 @@
 // Answers five questions about the instrument on the machine it runs on:
-//   1. How long does one begin/end pair take?
+//   1. How long do a begin/end pair and a separate histogram update take?
 //   2. How much of the instrument is left in a result after compensation?
 //   3. Does measuring every call agree with measuring a thousand calls at once?
 //   4. What does a block pay for the measurements made inside it?
@@ -23,8 +23,11 @@ using Clock = std::chrono::steady_clock;
 constexpr int kWorkloadRounds = 1000;
 constexpr int kCallsPerBatch = 1000;
 
+// Store workload and histogram results in a volatile sink to keep the calculations observable.
 volatile std::uint64_t g_result;
 
+/// Noinline xorshift loop that accumulates into a volatile sink so the optimizer cannot elide it, giving
+/// each measurement a stable synthetic unit of work.
 __attribute__((noinline)) void workload(int rounds) noexcept
 {
     std::uint64_t state = 88172645463325252ULL;
@@ -39,6 +42,8 @@ __attribute__((noinline)) void workload(int rounds) noexcept
     g_result = sum;
 }
 
+/// Convert elapsed steady-clock time to nanoseconds so the timing helpers can report costs in a common
+/// unit.
 double nanoseconds_since(Clock::time_point start)
 {
     return std::chrono::duration<double, std::nano>(Clock::now() - start).count();
@@ -65,8 +70,8 @@ double time_empty_measurements()
     return nanoseconds_since(start) / static_cast<double>(pairs);
 }
 
-/// Runs begin/end pairs around nothing while sampling skips practically all of them; returns nanoseconds
-/// per pair.
+/// Set the global interval to 2^30 so nearly all empty pairs are skipped. Measure nanoseconds per pair
+/// and restore the default Cyclemeter options before returning.
 double time_skipped_measurements()
 {
     constexpr std::uint32_t kPracticallyNever = 1U << 30;
@@ -89,6 +94,8 @@ double time_skipped_measurements()
     return per_pair;
 }
 
+/// Exercises the one_call region with CYCLEMETER_BEGIN and CYCLEMETER_END around every workload invocation
+/// so the report shows what each individually measured call costs.
 void measure_every_call(int calls)
 {
     for (int call = 0; call < calls; ++call)
@@ -99,6 +106,8 @@ void measure_every_call(int calls)
     }
 }
 
+/// Wraps a thousand workload calls inside one measured scope so the caller can compare its per-call
+/// amortized cost against the per-call measurement from measure_every_call.
 void measure_batches(int batches)
 {
     for (int batch = 0; batch < batches; ++batch)
@@ -110,6 +119,8 @@ void measure_batches(int batches)
     }
 }
 
+/// Feeds twenty million xorshift-derived values into a Histogram and returns the average nanoseconds per
+/// record so the report can show the histogram recording overhead.
 double time_histogram_record()
 {
     constexpr int kValues = 20'000'000;
@@ -129,6 +140,8 @@ double time_histogram_record()
     return per_value;
 }
 
+/// Scans the region reports for the named entry and aborts with an error message if the region is missing,
+/// giving later printing code a valid reference.
 const cyclemeter::RegionReport& find(const cyclemeter::Report& report, std::string_view name)
 {
     for (const cyclemeter::RegionReport& region : report.regions)
@@ -140,6 +153,8 @@ const cyclemeter::RegionReport& find(const cyclemeter::Report& report, std::stri
     std::exit(1);
 }
 
+/// Maps a CounterAccess enumerator to a human-readable label so the final summary can state whether RDPMC,
+/// a system call, or no counter is in use.
 const char* describe(cyclemeter::CounterAccess access)
 {
     switch (access)
@@ -155,7 +170,8 @@ const char* describe(cyclemeter::CounterAccess access)
 }
 }  // namespace
 
-/// The same work as one block, and as a block with ten measured blocks inside it.
+/// Compare equal workloads in flat_block and enclosing_block. Only the latter wraps each of its ten
+/// calls in inner_block, exposing the cost of nested instrumentation.
 void measure_nested_blocks(int repetitions)
 {
     constexpr int kInnerBlocks = 10;
@@ -177,6 +193,8 @@ void measure_nested_blocks(int repetitions)
     }
 }
 
+/// Run the timing experiments and format the collected measurements to compare empty pairs, skipped calls,
+/// recording, batching and nested scopes.
 int main()
 {
     const double pair_cost = time_empty_measurements();

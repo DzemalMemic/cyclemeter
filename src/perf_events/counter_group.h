@@ -19,6 +19,8 @@
 
 namespace cyclemeter::detail
 {
+/// Select which execution modes a single perf event includes, allowing primary and kernel-only readings to
+/// share a group.
 enum class PerfScope
 {
     user_only,
@@ -26,6 +28,8 @@ enum class PerfScope
     combined,
 };
 
+/// Build the Linux event attributes separately from opening the descriptor so tests can verify scope and
+/// leader policy.
 perf_event_attr perf_attributes(HardwareEvent event, bool group_leader, PerfScope scope) noexcept;
 
 /// The calling thread's hardware counters, one per chosen event. They count while the thread runs in user
@@ -38,9 +42,13 @@ public:
     /// kernel refuses (no PMU, perf_event_paranoid, seccomp, no free descriptors); single events the
     /// processor lacks are skipped.
     explicit CounterGroup(const CountingChoice& choice) noexcept;
+    /// Release the group's mappings and file descriptors when the measuring worker leaves.
     ~CounterGroup();
 
+    /// Prevent copying because the descriptors and mappings have a single closing owner.
     CounterGroup(const CounterGroup&) = delete;
+    /// Preserve this worker's group and avoid overwriting live resource handles with another group's
+    /// handles.
     CounterGroup& operator=(const CounterGroup&) = delete;
 
     /// Other threads may ask, for reports; only the owning thread reads the counters.
@@ -94,22 +102,50 @@ private:
     // load.
     using Page = const volatile perf_event_mmap_page;
 
+    /// Keep one event's descriptor beside its optional metadata page for both grouped reads and direct
+    /// access.
     struct Counter
     {
         int descriptor = -1;
         Page* page = nullptr;
     };
 
+    /// Sign-extend the hardware value at its advertised width and add the kernel offset to reconstruct the
+    /// logical count.
+    static std::uint64_t extend(std::uint64_t raw, unsigned width, std::int64_t offset) noexcept
+    {
+        const unsigned shift = 64U - width;
+        const auto delta = static_cast<std::int64_t>(raw << shift) >> shift;
+        return static_cast<std::uint64_t>(offset) + static_cast<std::uint64_t>(delta);
+    }
+
+    /// Read one mapped counter under its metadata sequence and optionally capture that page's
+    /// enabled-minus-running time.
     static bool read_page(Page* page, std::uint64_t& value, std::uint64_t* leader_gap) noexcept;
+    /// Read the active slot mask directly, using specialized dense paths or the original slot mapping for
+    /// sparse groups.
     bool read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept;
+    /// Retrieve all group members through the leader and reject malformed results before publishing their
+    /// coverage gap.
     bool read_with_system_call(CounterValues& values, std::uint64_t& time_gap) noexcept;
 
+    /// Apply scope fallbacks and choose a read method once so calibration and later captures use the same
+    /// backend.
     void open(const CountingChoice& choice) noexcept;
+    /// Add supported events in request order, optionally omitting the kernel suffix when a mixed group
+    /// cannot run.
     void open_counters(const EventList& events, bool open_kernel_only = true) noexcept;
+    /// Check all opened slots for direct access so one unsupported page cannot produce a partial RDPMC
+    /// snapshot.
     bool can_read_in_user_space() const noexcept;
+    /// Compare direct and system-call timings to avoid a slow virtualized RDPMC path when selecting the
+    /// backend.
     bool user_space_reads_are_faster() noexcept;
+    /// Disable further reads while leaving resource ownership intact for eventual cleanup.
     void give_up() noexcept;
+    /// Unmap and close each owned counter before clearing the group's bookkeeping.
     void close_counters() noexcept;
+    /// Invalidate the leader, membership and access state after resources have been released or abandoned.
     void forget_counters() noexcept;
 
     std::array<Counter, kMaxHardwareEvents> m_counters;
@@ -124,6 +160,8 @@ private:
 
 #if CYCLEMETER_X86_64
 
+/// Read the hardware index and width under an even sequence. Retry a changed sequence to avoid combining
+/// unrelated metadata.
 inline bool CounterGroup::read_page(Page* page, std::uint64_t& value, std::uint64_t* leader_gap) noexcept
 {
     // The kernel may reschedule the counter while we read; its sequence number tells us to try again.
@@ -138,18 +176,18 @@ inline bool CounterGroup::read_page(Page* page, std::uint64_t& value, std::uint6
         if (hardware_counter == 0 || page->cap_user_rdpmc == 0 || width == 0 || width > 64)
             return false;
 
-        const unsigned unused_bits = 64U - width;
         // RDPMC can execute out of order. Give each counter a defined position in the snapshot.
         _mm_lfence();
         const std::uint64_t raw = static_cast<std::uint64_t>(__rdpmc(static_cast<int>(hardware_counter - 1)));
-        const std::int64_t since_last_update = static_cast<std::int64_t>(raw << unused_bits) >> unused_bits;
-        value = static_cast<std::uint64_t>(page->offset) + static_cast<std::uint64_t>(since_last_update);
+        value = extend(raw, width, page->offset);
         if (leader_gap != nullptr)
             *leader_gap = page->time_enabled - page->time_running;
     } while (page->lock != sequence);
     return true;
 }
 
+/// Capture the leader's gap and every active counter. Validate both sequences together on the dense
+/// two-slot fast path.
 inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept
 {
     // User-space access requires a mapped page for every opened slot. With a dense prefix
@@ -159,7 +197,35 @@ inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_
     constexpr SlotSet four = two | bit_of(2) | bit_of(3);
     const auto slots = counted_slots();
     values = {};
-    if (slots == one || slots == two || slots == four)
+    if (slots == two)
+    {
+        // Load state from both mapped pages before the first fence. Keep each RDPMC ordered,
+        // and validate both kernel sequences before accepting either value.
+        const auto* first = m_leader_page;
+        const auto* second = m_counters[1].page;
+        const auto seq0 = first->lock;
+        const auto seq1 = second->lock;
+        const auto index0 = first->index;
+        const auto index1 = second->index;
+        const unsigned width0 = first->pmc_width;
+        const unsigned width1 = second->pmc_width;
+        if (((seq0 | seq1) & 1U) || !index0 || !index1 || !first->cap_user_rdpmc || !second->cap_user_rdpmc ||
+            width0 - 1U >= 64U || width1 - 1U >= 64U)
+            return false;
+        const auto offset0 = first->offset;
+        const auto offset1 = second->offset;
+        time_gap = first->time_enabled - first->time_running;
+        _mm_lfence();
+        const auto raw0 = __rdpmc(static_cast<int>(index0 - 1));
+        _mm_lfence();
+        const auto raw1 = __rdpmc(static_cast<int>(index1 - 1));
+        if (first->lock != seq0 || second->lock != seq1)
+            return read_page(first, values[0], &time_gap) && read_page(second, values[1], nullptr);
+        values[0] = extend(raw0, width0, offset0);
+        values[1] = extend(raw1, width1, offset1);
+        return true;
+    }
+    if (slots == one || slots == four)
     {
         if (!read_page(m_leader_page, values[0], &time_gap))
             return false;
@@ -167,8 +233,8 @@ inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_
             return true;
         if (!read_page(m_counters[1].page, values[1], nullptr))
             return false;
-        return slots == two || (read_page(m_counters[2].page, values[2], nullptr) &&
-                                read_page(m_counters[3].page, values[3], nullptr));
+        return (read_page(m_counters[2].page, values[2], nullptr) &&
+                read_page(m_counters[3].page, values[3], nullptr));
     }
     for (std::size_t index = 0; index < m_opened_count; ++index)
     {
@@ -181,8 +247,10 @@ inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_
 
 #else
 
+/// Reject a direct page read on non-x86 builds where the x86 counter instruction is unavailable.
 inline bool CounterGroup::read_page(Page*, std::uint64_t&, std::uint64_t*) noexcept { return false; }
 
+/// Keep the common read interface on architectures that can only obtain group values through the kernel.
 inline bool CounterGroup::read_in_user_space(CounterValues&, std::uint64_t&) const noexcept { return false; }
 
 #endif

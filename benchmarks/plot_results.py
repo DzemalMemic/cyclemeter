@@ -20,6 +20,8 @@ REFERENCE_COLORS = {"Cyclemeter": COLORS[0], "perf": "#42566b", "LIKWID": COLORS
 REFERENCE_LABELS = {"Cyclemeter": "Cyclemeter (RDPMC)", "perf": "perf stat", "LIKWID": "LIKWID"}
 
 
+# Renders the instrument-overhead CSV as a scatter plot of measured versus sampled-out begin/end
+# pair wall times with medians, saving the PNG used in the overhead documentation figure.
 def plot_overhead():
     with (DATA / "instrument-overhead.csv").open(encoding="utf-8", newline="") as source:
         runs = list(csv.DictReader(source))
@@ -44,6 +46,8 @@ def plot_overhead():
     plt.close(figure)
 
 
+# Reads cycle counts for each tool and round size, then draws paired agreement-with-perf and
+# repeatability-around-the-median panels used as the published reference-cycles figure.
 def plot_reference():
     measurements = {}
     with (DATA / "reference-pairs.csv").open(encoding="utf-8", newline="") as source:
@@ -75,6 +79,8 @@ def plot_reference():
     plt.close(figure)
 
 
+# Scatters a tool's per-pair values with small vertical jitter at the given row and overlays a
+# diamond at the median, so repeated calls can stack several tools on one axis.
 def plot_pairs(axis, position, tool, values):
     offsets = [position + ((index % 7) - 3) * 0.04 for index in range(len(values))]
     color = REFERENCE_COLORS[tool]
@@ -82,6 +88,8 @@ def plot_pairs(axis, position, tool, values):
     axis.scatter(median(values), position, color=color, marker="D", s=42, zorder=3)
 
 
+# Adds shared decorations on a comparison axis namely the zero reference line, tool labels on the y
+# axis, tightened limits, and a faint x grid.
 def label_comparison(axis, tools):
     axis.axvline(0, color="#64748b", linewidth=1, linestyle="--", zorder=0)
     axis.set_yticks(range(len(tools)), [REFERENCE_LABELS[tool] for tool in tools])
@@ -89,6 +97,8 @@ def label_comparison(axis, tools):
     axis.grid(axis="x", alpha=0.25)
 
 
+# Plots added microsecond wall time per block for LIKWID, perf, and Cyclemeter at each workload size
+# from the reference-overhead CSV on a symlog axis.
 def plot_reference_overhead():
     with (DATA / "reference-overhead.csv").open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))
@@ -112,6 +122,8 @@ def plot_reference_overhead():
     plt.close(figure)
 
 
+# Plot A/A and the 1,000 to 1,001 round positive control with their paired median intervals. The
+# dashed line marks the separate +0.05% regression threshold.
 def plot_sensitivity():
     changes = {"aa": [], "positive": []}
     with (DATA / "rdpmc-pairs.csv").open(encoding="utf-8", newline="") as source:

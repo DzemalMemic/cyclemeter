@@ -16,12 +16,16 @@ FAMILY = 504
 SEED = 25131100
 
 
+# Maps a mode name to its window size label, returning 1 for pairwise and strategy modes and 48 for
+# the public mode, otherwise the mode string itself.
 def window_size(mode):
     if mode in PAIR_MODES or mode in STRATEGIES:
         return "1"
     return "48" if mode == "public" else mode
 
 
+# Parses a process's raw window records, checks the ABBA/BAAB schedule, replays the reported percent
+# change from pair log ratios and returns the median effect or None if too few groups are complete.
 def decode(mode, raw, extended=False):
     groups = raw.splitlines()
     size = window_size(mode)
@@ -91,6 +95,8 @@ def decode(mode, raw, extended=False):
     )
 
 
+# Aggregates per-process votes into attempt count, valid pairs, elapsed seconds and the
+# family-adjusted median interval, labeling the group as DETECTED, A/A OUTSIDE ZERO or INCONCLUSIVE.
 def summarize(records, case, pilot_cost=0.0):
     changes = [value for elapsed, value in records if value is not None]
     count = len(changes)

@@ -2,11 +2,15 @@ import numpy as np
 from constants import WEIGHTS
 
 
+# Require four positive cycle counts to keep a quartet. Mask out the whole 16-window group when
+# fewer than three quartets are complete.
 def mask(d):
     q = (d[:, :, :, 0] > 0).reshape(-1, 48, 4, 4).all(axis=-1)
     return np.repeat(q & (q.sum(axis=2, keepdims=True) >= 3), 4, axis=2)
 
 
+# Center signed log ratios from valid adjacent A/B transitions with five Cauchy reweighting steps.
+# Clip the fitted correction to a quarter of the scale before converting to percent.
 def evaluate(d, s, h):
     n = len(d)
     valid = mask(d)

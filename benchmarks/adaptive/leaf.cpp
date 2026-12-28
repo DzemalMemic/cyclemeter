@@ -18,6 +18,7 @@ using namespace cyclemeter::detail;
 constexpr unsigned trials = 500000;
 constexpr unsigned warmup = 10000;
 
+/// Iterate the xorshift mixer 32 times to give each measured tick the same amount of arithmetic work.
 [[gnu::noinline]] std::uint64_t tick(std::uint64_t state)
 {
     for (int step = 0; step < 32; ++step)
@@ -29,11 +30,14 @@ constexpr unsigned warmup = 10000;
     return state;
 }
 
+/// Selects which measurement path the leaf benchmark exercises, ranging from no instrumentation to the
+/// deferred recorder, so one driver can compare their overheads.
 enum class Path
 {
     off,
     standard,
     candidate,
+    buffered,
     deferred
 };
 
@@ -48,6 +52,8 @@ struct Leaf
     std::uint64_t random;
     std::uint64_t gap = 0;
 
+    /// Use the thread's counter group and calibrated cost. Set the seed's low bit to make it odd, then
+    /// draw the number of calls to skip before the first measurement.
     explicit Leaf(ThreadContext& context, unsigned seed)
         : group(context.counters())
         , cost(context.instrument_profile().cost)
@@ -55,6 +61,8 @@ struct Leaf
     {
         draw();
     }
+    /// Advance the xorshift state and scale its top 31 bits to a skip count from 0 through 198. The
+    /// following call is selected, giving approximately one measurement per 100 calls on average.
     void draw()
     {
         random ^= random << 13;
@@ -62,6 +70,8 @@ struct Leaf
         random ^= random << 17;
         gap = ((random >> 33) * 199U) >> 31;
     }
+    /// Subtracts the calibrated instrument cost from the sample's latency and counters using saturating
+    /// arithmetic, then records the corrected sample into the accumulating region totals.
     void publish(Sample sample)
     {
         sample.latency_ticks = saturating_subtract(sample.latency_ticks, cost.latency_ticks);
@@ -69,6 +79,8 @@ struct Leaf
             sample.counters[i] = saturating_subtract(sample.counters[i], cost.counters[i]);
         totals.record(sample, 0, kNoSlot, true);
     }
+    /// Flushes any sample buffered by the deferred path, recording it into totals and clearing the dirty
+    /// flag so later steps start from a clean slate.
     void drain()
     {
         if (dirty)
@@ -78,6 +90,8 @@ struct Leaf
         }
     }
 
+    /// Execute one tick using the selected path. Account for skips and, on the deferred path, drain the
+    /// preceding sample before buffering a new measurement.
     template <bool deferred>
     bool step(std::uint64_t& state)
     {
@@ -106,6 +120,8 @@ struct Leaf
     }
 };
 
+/// Runs warmup, timed trials and per-call timing for the chosen path, cross-checks that samples, skips,
+/// counter equality and valid-count bounds hold, then prints CSV statistics for later analysis.
 template <Path path>
 int run(unsigned seed)
 {
@@ -119,9 +135,11 @@ int run(unsigned seed)
         return 2;
     Leaf leaf(*thread, seed);
     std::unique_ptr<DeferredRecorder> recorder;
-    if constexpr (path == Path::candidate)
-        recorder = std::make_unique<DeferredRecorder>(block, 100);
+    if constexpr (path == Path::candidate || path == Path::buffered)
+        recorder = std::make_unique<DeferredRecorder>(block, 100, path == Path::buffered ? 64U : 1U);
     std::uint64_t state = 1234567;
+    // Advance the workload once using the selected instrumentation path and report whether the invocation
+    // was selected for measurement.
     auto step = [&]() -> bool
     {
         if constexpr (path == Path::off)
@@ -136,14 +154,16 @@ int run(unsigned seed)
             end_measurement(block, begin);
             return !begin.is_skipped;
         }
-        else if constexpr (path == Path::candidate)
+        else if constexpr (path == Path::candidate || path == Path::buffered)
+            // Update the tick state inside the recorder so selected and skipped calls advance the same
+            // workload.
             return recorder->measure([&] { state = tick(state); });
         else
             return leaf.step<true>(state);
     };
     for (unsigned i = 0; i < warmup; ++i)
         step();
-    if constexpr (path == Path::candidate)
+    if constexpr (path == Path::candidate || path == Path::buffered)
         recorder->flush();
     leaf.drain();
     leaf.totals.clear();
@@ -152,7 +172,7 @@ int run(unsigned seed)
     const auto start = Clock::now();
     for (unsigned i = 0; i < trials; ++i)
         measured += step();
-    if constexpr (path == Path::candidate)
+    if constexpr (path == Path::candidate || path == Path::buffered)
         recorder->flush();
     leaf.drain();
     const auto elapsed = std::chrono::duration<double, std::nano>(Clock::now() - start).count();
@@ -167,7 +187,7 @@ int run(unsigned seed)
         if (active)
             observed.push_back(value);
     }
-    if constexpr (path == Path::candidate)
+    if constexpr (path == Path::candidate || path == Path::buffered)
         recorder->flush();
     leaf.drain();
     measured += observed.size();
@@ -178,7 +198,7 @@ int run(unsigned seed)
                   skips = totals.skipped.load(), cycles = totals.counters[0].count.load(),
                   instructions = totals.counters[1].count.load(),
                   latency = totals.latency_ticks.tally.count.load();
-    if constexpr (path == Path::standard || path == Path::candidate)
+    if constexpr (path == Path::standard || path == Path::candidate || path == Path::buffered)
     {
         const auto report = collect_report();
         const auto& r = report.regions.at(0);
@@ -202,6 +222,9 @@ int run(unsigned seed)
     return 0;
 }
 }  // namespace
+/// Parse the seed with std::stoul and dispatch the selected tick mode. Wrong argument count or an
+/// unknown mode with a valid seed returns 2. A seed with no numeric prefix or outside the unsigned long
+/// range can throw before dispatch.
 int main(int argc, char** argv)
 {
     if (argc != 3)
@@ -214,6 +237,8 @@ int main(int argc, char** argv)
         return run<Path::standard>(seed);
     if (mode == "candidate")
         return run<Path::candidate>(seed);
+    if (mode == "buffered")
+        return run<Path::buffered>(seed);
     if (mode == "deferred")
         return run<Path::deferred>(seed);
     return 2;

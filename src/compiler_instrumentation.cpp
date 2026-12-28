@@ -2,6 +2,9 @@
 
 #include <cyclemeter/cyclemeter.h>
 
+/// Implements the resolver hook by registering the label as a region and publishing the pointer with
+/// release semantics so concurrent first callers agree, returning nullptr on exception so a later caller
+/// retries.
 extern "C" void* cyclemeter_compiler_resolve_v2(void** cache, const char* label,
                                                 unsigned long long length) noexcept
 {

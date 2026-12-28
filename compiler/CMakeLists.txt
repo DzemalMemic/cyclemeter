@@ -24,6 +24,8 @@ add_custom_command(OUTPUT "${pass_stamp}"
     VERBATIM)
 add_custom_target(cyclemeter_llvm_pass_dependency DEPENDS "${pass_stamp}")
 
+# Public CMake helper that links the target to the Cyclemeter runtime and, unless disabled, loads
+# the LLVM pass plugin and force-includes the dependency stamp so pass rebuilds trigger recompiles.
 function(cyclemeter_enable_compiler_instrumentation target)
     target_link_libraries(${target} PRIVATE cyclemeter::cyclemeter)
     if(NOT CYCLEMETER_DISABLE)

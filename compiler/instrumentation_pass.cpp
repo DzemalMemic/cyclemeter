@@ -24,6 +24,8 @@ namespace
 constexpr StringLiteral annotation_prefix = "cyclemeter.function:";
 constexpr StringLiteral instrumented_attribute = "cyclemeter.instrumented";
 
+/// Reject attributes and call sites incompatible with these hooks, such as naked functions, returns_twice
+/// and musttail calls, before changing the IR.
 bool can_instrument(const Function& function)
 {
     if (function.hasFnAttribute(Attribute::Naked) || function.hasFnAttribute(Attribute::ReturnsTwice) ||
@@ -72,6 +74,8 @@ bool forwards_to_structor(const Function& function, StringRef label,
     return false;
 }
 
+/// Allocate aligned state, acquire the cached region or resolve a miss, then emit enter at the start and
+/// leave at each exit reported by EscapeEnumerator.
 void instrument(Function& function, StringRef label)
 {
     auto& module = *function.getParent();
@@ -114,9 +118,14 @@ void instrument(Function& function, StringRef label)
     function.addFnAttr(instrumented_attribute);
 }
 
+/// Find eligible annotated definitions and insert paired runtime hooks so each selected function can be
+/// measured without manual scopes.
 class InstrumentationPass : public PassInfoMixin<InstrumentationPass>
 {
 public:
+    /// Walks the global annotations array to collect labelled functions, emits errors for unsupported
+    /// targets or conflicting labels, then instruments each selected function in module order so emitted IR
+    /// stays deterministic.
     PreservedAnalyses run(Module& module, ModuleAnalysisManager&)
     {
         auto* global = module.getGlobalVariable("llvm.global.annotations");
@@ -164,10 +173,15 @@ public:
 };
 }  // namespace
 
+/// Register the module pass at the pipeline start so instrumentation is inserted before subsequent
+/// optimization and inlining.
 extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo()
 {
+    // Receive LLVM's pass builder when the plugin loads and register the instrumentation callback.
     return {LLVM_PLUGIN_API_VERSION, "Cyclemeter", LLVM_VERSION_STRING, [](PassBuilder& builder)
             {
+                // Add the module pass at pipeline start so it can process annotations before later
+                // optimization.
                 builder.registerPipelineStartEPCallback([](ModulePassManager& passes, OptimizationLevel)
                                                         { passes.addPass(InstrumentationPass{}); });
             }};

@@ -59,16 +59,22 @@ inline constexpr const char* kTimestampSource = "mach_continuous_time";
 /// Keep timestamps in native ticks and convert only when generating a report.
 inline std::uint64_t read_timestamp() noexcept { return mach_continuous_time(); }
 
+/// Use the same Mach tick source for nested overhead accounting so elapsed ticks can be subtracted
+/// directly.
 inline std::uint64_t approximate_timestamp() noexcept { return read_timestamp(); }
 
+/// Read continuous Mach ticks at entry, leaving the conversion to nanoseconds for report collection.
 inline std::uint64_t timestamp_before_block() noexcept { return read_timestamp(); }
 
+/// Treat the Mach timebase as fixed so the environment does not issue a variable-TSC warning.
 inline bool timestamps_are_invariant() noexcept { return true; }
 
 #else
 
 inline constexpr const char* kTimestampSource = "steady_clock";
 
+/// Convert the steady clock's elapsed duration to nanoseconds immediately so portable reports need a unit
+/// multiplier of one.
 inline std::uint64_t read_timestamp() noexcept
 {
     const auto since_epoch = std::chrono::steady_clock::now().time_since_epoch();
@@ -76,10 +82,15 @@ inline std::uint64_t read_timestamp() noexcept
         std::chrono::duration_cast<std::chrono::nanoseconds>(since_epoch).count());
 }
 
+/// Use the portable clock for bookkeeping as well as boundaries to keep nested correction in the same
+/// units.
 inline std::uint64_t approximate_timestamp() noexcept { return read_timestamp(); }
 
+/// Capture the opening steady-clock value in nanoseconds without architecture-specific instructions.
 inline std::uint64_t timestamp_before_block() noexcept { return read_timestamp(); }
 
+/// Report a fixed conversion for the steady clock because the portable path already expresses values in
+/// nanoseconds.
 inline bool timestamps_are_invariant() noexcept { return true; }
 
 #endif

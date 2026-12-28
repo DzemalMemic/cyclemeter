@@ -15,6 +15,8 @@ namespace cyclemeter::detail
 {
 inline constexpr std::size_t kCalibrationRegionCount = 2;
 
+/// Collect accepted, timed and per-event counts from one worker's copy to diagnose missing coverage after
+/// aggregation.
 struct RegionCounterCoverage
 {
     std::uint64_t eligible = 0;
@@ -22,9 +24,12 @@ struct RegionCounterCoverage
     CounterValues event_samples{};
 };
 
-/// Everything one thread has recorded for one region.
+/// Own one worker's distributions, per-slot counts and exclusion diagnostics for a single region. The
+/// registry merges these tables when it collects a report.
 struct RegionSamples
 {
+    /// Allocate separate distributions for admitted and discarded times. Reserve the extra cycle histogram
+    /// only for kernel cycle requests.
     explicit RegionSamples(std::uint32_t exact_capacity = 0, bool count_kernel_cycles = false)
         : latency_ticks(exact_capacity)
         , discarded_latency_ticks(exact_capacity)
@@ -47,6 +52,7 @@ struct RegionSamples
             cpu_observations.add(1);
         if (sample.cpu_migrated)
             cpu_migrations.add(1);
+        // Reasons can overlap. Count the interruption once, then decide whether to exclude it.
         const bool was_interrupted =
             sample.schedule_changed || sample.instrument_disturbed || sample.cpu_migrated;
         if (was_interrupted)
@@ -57,6 +63,8 @@ struct RegionSamples
             if (sample.instrument_disturbed)
                 instrument_disturbances.add(1);
         }
+        // A partial batch has no common divisor with complete batches. Keep the region marked
+        // incomplete even if the caller chooses to retain interrupted observations.
         if (!sample.operations_per_sample)
             operations_per_sample.store(0);
         if (!sample.operations_per_sample || (was_interrupted && discard_interrupted))
@@ -67,6 +75,8 @@ struct RegionSamples
             return;
         }
         include_batch_size(sample.operations_per_sample);
+        // Count the opportunity to measure each event before checking clock or PMU validity.
+        // Otherwise a failed read would disappear from the denominator of its own coverage.
         counter_eligible_samples.add(1);
         if (sample.valid_latency)
             latency_ticks.record(sample.latency_ticks);
@@ -85,8 +95,12 @@ struct RegionSamples
             kernel_cycles_histogram->record(sample.counters[kernel_cycles_slot]);
     }
 
+    /// Return a validated copy of this worker's table, optionally recording coverage from the same copy for
+    /// its worker report.
     std::unique_ptr<RegionSamples> snapshot(RegionCounterCoverage* coverage) const;
+    /// Add a consistent source snapshot to these totals without reading a second version of its coverage.
     void merge(const RegionSamples& other, RegionCounterCoverage* coverage = nullptr);
+    /// Clear this generation's observations while preserving storage for the next recording phase.
     void clear() noexcept;
 
     /// The smallest value seen for each quantity, as if a single sample had achieved them all.
@@ -115,6 +129,8 @@ struct RegionSamples
     SingleWriterValue counter_eligible_samples;
 
 private:
+    /// Remember the first accepted batch size and mark mismatches with zero to prevent invalid
+    /// per-operation normalization.
     void include_batch_size(std::uint64_t size) noexcept
     {
         const auto current = operations_per_sample.load();
@@ -127,6 +143,8 @@ private:
     class Publication
     {
     public:
+        /// Wait for a requested copy if necessary, then announce an odd version before changing any part of
+        /// the observation.
         explicit Publication(RegionSamples& owner) noexcept
             : m_owner(owner)
         {
@@ -137,6 +155,8 @@ private:
             // Pair with the collector's acquire fence through any updated atomic payload field.
             std::atomic_thread_fence(std::memory_order_release);
         }
+        /// Publish the completed even version with release ordering, including when recording exits early
+        /// after a discard.
         ~Publication() { m_owner.m_version.store(m_finished, std::memory_order_release); }
 
     private:
@@ -144,10 +164,14 @@ private:
         std::uint64_t m_finished;
     };
 
+    /// Wait for the current snapshot to release the table mutex before publishing another observation.
     void wait_for_copy() const;
+    /// Combine the source's distributions and diagnostics, optionally exporting that source's unmerged
+    /// counts.
     void merge_values(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept;
     std::atomic<std::uint64_t> m_version{0};
     mutable std::atomic<bool> m_copying{false};
+    /// Serialize table copies and clears with a scoped guard so early exits also release the mutex.
     std::lock_guard<std::mutex> lock() const { return std::lock_guard<std::mutex>(m_mutex); }
     mutable std::mutex m_mutex;
 };
@@ -155,6 +179,8 @@ private:
 /// One slot per region, indexed by Region::index(); a slot stays empty until its region records a sample.
 using SamplesByRegion = std::vector<std::unique_ptr<RegionSamples>>;
 
+/// Merge matching region indices across workers, omitting hidden calibration samples and optionally
+/// retaining per-worker coverage.
 void merge_samples(const SamplesByRegion& from, SamplesByRegion& into,
                    std::vector<RegionCounterCoverage>* coverage = nullptr);
 }  // namespace cyclemeter::detail

@@ -4,6 +4,8 @@ import math
 import statistics
 
 
+# Returns log ratios between adjacent windows that cross an A-to-B or B-to-A boundary within
+# completed quartets, signed so a B-high ratio stays positive.
 def contrasts(order, counts):
     complete = [min(counts[i : i + 4]) > 0 for i in range(0, 16, 4)]
     if sum(complete) < 3:
@@ -19,6 +21,8 @@ def contrasts(order, counts):
     return logs
 
 
+# Start at the median and update the center five times with Cauchy weights at scale 0.015 to reduce
+# the influence of extreme log contrasts.
 def location(logs):
     center = statistics.median(logs)
     for _ in range(5):
@@ -32,6 +36,8 @@ def location(logs):
     return center
 
 
+# Flattens all adjacent-order contrasts from a raw process record and returns the percent shift
+# implied by their robust location.
 def estimate(raw):
     logs = []
     for row in raw.splitlines():

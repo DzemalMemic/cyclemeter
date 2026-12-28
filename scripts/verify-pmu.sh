@@ -15,11 +15,15 @@ import sys
 benchmark, expected = sys.argv[1:]
 
 
+# Run the accuracy binary with a bounded wait and decode its JSON so the script can verify both
+# ordinary and automatic batch measurements.
 def measure(*options):
     output = subprocess.check_output([benchmark, *options], text=True, timeout=30)
     return json.loads(output)
 
 
+# Fail the current backend check on fallback so the verifier cannot silently count a different
+# counter path as tested.
 def require_backend(actual):
     if actual != expected:
         raise SystemExit(f"Expected {expected} hardware counters, got {actual}")

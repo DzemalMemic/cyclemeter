@@ -4,6 +4,8 @@ from statistics import median
 from experiment import summarize
 
 
+# Summarize the observations. For A/A, multiply each ratio by 1.0001 and separately by 0.9999, then
+# check the shifted intervals for detection in each direction.
 def verdict(rows, c):
     x = summarize(rows, c)
     if c == 10000:
@@ -24,6 +26,8 @@ def verdict(rows, c):
     return x
 
 
+# Writes session audit records to CSV with a fixed column order covering identifiers, budget usage,
+# interval bounds, status and the two shifted-sign flags.
 def export(path, records):
     with open(path, "w") as f:
         w = csv.DictWriter(
@@ -35,6 +39,8 @@ def export(path, records):
         w.writerows(records)
 
 
+# Prints per-host and per-mode counts of A/A outside-zero groups, replay and negative flags,
+# DETECTED positive controls and median width and pair counts for both case families.
 def report(records):
     for h in ("amd", "intel"):
         for mode in dict.fromkeys(r["mode"] for r in records if r["host"] == h):

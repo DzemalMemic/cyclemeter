@@ -13,6 +13,7 @@ namespace cyclemeter
 {
 namespace
 {
+/// Quote text and escape control bytes, backslashes and quotes so region names remain one JSON string.
 std::string json_string(std::string_view text)
 {
     std::string json = "\"";
@@ -48,6 +49,8 @@ std::string json_string(std::string_view text)
     return json + '"';
 }
 
+/// Use locale-independent precision for a double round trip. Emit null for non-finite values that JSON
+/// cannot represent.
 std::string number(double value)
 {
     if (!std::isfinite(value))
@@ -58,6 +61,7 @@ std::string number(double value)
     return digits.str();
 }
 
+/// Map the selected counter backend to the stable spelling consumed by report readers.
 const char* name_of(CounterAccess access)
 {
     switch (access)
@@ -72,12 +76,16 @@ const char* name_of(CounterAccess access)
     return "unavailable";
 }
 
+/// Serialize the sample count with the extrema and mean so readers can distinguish missing evidence from a
+/// measured zero.
 std::string to_json(const RangeSummary& summary)
 {
     return "{\"samples\": " + std::to_string(summary.samples) + ", \"minimum\": " + number(summary.minimum) +
            ", \"mean\": " + number(summary.mean) + ", \"maximum\": " + number(summary.maximum) + "}";
 }
 
+/// Emit percentiles and their precision flag. Use null for unavailable MAD and outlier counts or a median
+/// interval with fewer than six samples.
 std::string to_json(const DistributionSummary& summary)
 {
     return "{\"samples\": " + std::to_string(summary.samples) + ", \"minimum\": " + number(summary.minimum) +
@@ -92,6 +100,7 @@ std::string to_json(const DistributionSummary& summary)
            ", \"percentiles_exact\": " + (summary.percentiles_exact ? "true" : "false") + "}";
 }
 
+/// Preserve configured event order in a JSON array of public event names.
 std::string to_json(const std::vector<HardwareEvent>& events)
 {
     std::string json = "[";
@@ -100,6 +109,7 @@ std::string to_json(const std::vector<HardwareEvent>& events)
     return json + "]";
 }
 
+/// Key each event range by its public name so consumers can compare reports across slot orders.
 std::string to_json(const std::vector<EventSummary>& events)
 {
     std::string json = "{";
@@ -109,6 +119,7 @@ std::string to_json(const std::vector<EventSummary>& events)
     return json + "}";
 }
 
+/// Emit each event's availability and sample count so readers can check worker coverage.
 void write_event_counts(std::ostream& out, const std::vector<WorkerEventReport>& events)
 {
     out << '{';
@@ -122,6 +133,8 @@ void write_event_counts(std::ostream& out, const std::vector<WorkerEventReport>&
     out << '}';
 }
 
+/// Keep each worker's eligible count and two event maps together by region so partial coverage can be
+/// located.
 void write_worker_regions(std::ostream& out, const std::vector<WorkerRegionReport>& regions)
 {
     out << '[';
@@ -139,6 +152,7 @@ void write_worker_regions(std::ostream& out, const std::vector<WorkerRegionRepor
     out << ']';
 }
 
+/// Emit worker-specific access and coverage details to expose differences hidden by aggregate totals.
 void write_worker_counters(std::ostream& out, const std::vector<WorkerCounterReport>& workers)
 {
     out << '[';
@@ -160,6 +174,8 @@ void write_worker_counters(std::ostream& out, const std::vector<WorkerCounterRep
     out << ']';
 }
 
+/// Record clock, sampling, counter configuration and worker results so readers can interpret the
+/// measurement conditions.
 void write_environment(std::ostream& out, const Environment& environment)
 {
     out << "  \"environment\": {\n"
@@ -188,6 +204,8 @@ void write_environment(std::ostream& out, const Environment& environment)
     out << "\n  }";
 }
 
+/// Serialize one named region with its distributions, quality, diagnostics and separate event sets for
+/// downstream comparisons.
 void write_region(std::ostream& out, const RegionReport& region)
 {
     out << "    {\n";
@@ -227,6 +245,8 @@ void write_region(std::ostream& out, const RegionReport& region)
 }
 }  // namespace
 
+/// Write schema version 2 through a classic-locale stream over the destination buffer. Forward stream
+/// errors to the caller.
 void write_json_report(std::ostream& destination, const Report& report)
 {
     if (!destination)

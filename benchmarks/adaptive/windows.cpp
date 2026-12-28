@@ -30,6 +30,8 @@ constexpr unsigned kWindows = 4 * kQuartets;
 using Order = std::array<bool, kWindows>;
 using Counts = std::array<double, kWindows>;
 
+/// Parses an entire string view as an unsigned integer, throwing invalid_argument when parsing fails or
+/// leaves trailing characters, used to validate numeric command-line arguments.
 unsigned number(std::string_view text)
 {
     unsigned result = 0;
@@ -39,6 +41,8 @@ unsigned number(std::string_view text)
     return result;
 }
 
+/// Builds a window ordering for a seed by shuffling four A or B quartet labels then expanding each quartet
+/// into an ABBA or BAAB pattern so paired comparisons stay balanced.
 Order order_for(unsigned seed)
 {
     std::array<bool, kQuartets> first{false, false, true, true};
@@ -51,6 +55,8 @@ Order order_for(unsigned seed)
     return order;
 }
 
+/// Names the three synthetic workload shapes the benchmark can drive, each exercising a different
+/// microarchitectural resource.
 enum class Workload
 {
     arithmetic,
@@ -58,6 +64,8 @@ enum class Workload
     memory
 };
 
+/// Maps a textual workload name to the enum and throws invalid_argument for unrecognised names, used to
+/// decode the command-line workload selector.
 Workload workload_type(std::string_view name)
 {
     if (name == "arithmetic")
@@ -69,9 +77,13 @@ Workload workload_type(std::string_view name)
     throw std::invalid_argument("unknown workload");
 }
 
+/// Groups the input data needed by the branch and memory workloads so a single instance can be reused
+/// across all windows without reallocating.
 class WorkloadState
 {
 public:
+    /// Fills random branch flags for the branch workload or builds a shuffled circular linked list covering
+    /// the 2 MiB working set for the memory workload, using a fixed seed for reproducibility.
     explicit WorkloadState(Workload kind)
     {
         std::mt19937 random(9137);
@@ -94,6 +106,8 @@ public:
         }
     }
 
+    /// Select an add or xor instruction from each prepared flag to exercise branching while keeping the
+    /// arithmetic result observable.
     __attribute__((noinline, aligned(4096))) void branch(unsigned rounds) const
     {
         std::uint64_t value = 1;
@@ -108,6 +122,8 @@ public:
         m_sink = value;
     }
 
+    /// Follow dependent next indices around the shuffled ring and save the final position in a volatile
+    /// sink to keep the memory accesses observable.
     __attribute__((noinline, aligned(4096))) void memory(unsigned rounds) const
     {
         unsigned cursor = 0;
@@ -117,6 +133,8 @@ public:
     }
 
 private:
+    /// Align the next-index field to 64 bytes so adjacent nodes occupy separate lines on machines with
+    /// 64-byte cache lines.
     struct alignas(64) Node
     {
         unsigned next = 0;
@@ -127,6 +145,8 @@ private:
     mutable volatile std::uint64_t m_sink = 0;
 };
 
+/// Repeat the selected workload window_calls times in an aligned, out-of-line function to reduce
+/// code-placement variation between runs.
 __attribute__((noinline, aligned(4096))) void work_window(Workload kind, const WorkloadState& state,
                                                           unsigned rounds)
 {
@@ -147,12 +167,16 @@ __attribute__((noinline, aligned(4096))) void work_window(Workload kind, const W
     }
 }
 
+/// Snapshot of the thread's voluntary and involuntary context-switch counters, used to detect scheduling
+/// interference across a measured window.
 struct Scheduling
 {
     long voluntary;
     long involuntary;
 };
 
+/// Reads RUSAGE_THREAD and returns the current voluntary and involuntary switch counts, throwing when the
+/// system call fails so measurements can trust its value.
 Scheduling switches()
 {
     rusage measure{};
@@ -161,12 +185,17 @@ Scheduling switches()
     return {measure.ru_nvcsw, measure.ru_nivcsw};
 }
 
+/// Compare both switch counters with their starting values so the driver can exclude windows with an
+/// observed scheduling change.
 bool quiet_since(const Scheduling& before)
 {
     const auto now = switches();
     return now.voluntary == before.voluntary && now.involuntary == before.involuntary;
 }
 
+/// Drives the public Cyclemeter API across all windows, records each with measure_batch, requires
+/// user-space RDPMC, and emits per-window mean cycles only when the window was quiet and the report shows
+/// one clean sample.
 Counts with_cyclemeter(Workload kind, const WorkloadState& workload, const Order& order,
                        const std::array<unsigned, 2>& rounds, const std::array<std::string, kWindows>& names)
 {
@@ -182,6 +211,8 @@ Counts with_cyclemeter(Workload kind, const WorkloadState& workload, const Order
     {
         const auto before = switches();
         const auto count = rounds[order[index] ? 1 : 0];
+        // Measure one complete workload window under its own region to retain the ordering of the
+        // comparison.
         cyclemeter::measure_batch(*regions[index], 1, [&] { work_window(kind, workload, count); });
         quiet[index] = quiet_since(before);
     }
@@ -191,6 +222,7 @@ Counts with_cyclemeter(Workload kind, const WorkloadState& workload, const Order
     Counts counts{};
     for (unsigned index = 0; index < kWindows; ++index)
     {
+        // Match the region name to the planned window before checking counter coverage.
         const auto found = std::find_if(report.regions.begin(), report.regions.end(),
                                         [&](const auto& region) { return region.name == names[index]; });
         if (quiet[index] && found != report.regions.end() && found->cycles.samples == 1 &&
@@ -228,6 +260,8 @@ Counts with_direct(Workload kind, const WorkloadState& workload, const Order& or
     return counts;
 }
 
+/// Prints the A or B order string, the raw per-window counts and the paired cycle change percent for the
+/// quartets, returning the estimate or none when it could not be computed.
 std::optional<double> print_pair(const Order& order, const Counts& counts)
 {
     std::array<cyclemeter::CycleQuartet, kQuartets> groups{};
@@ -253,6 +287,9 @@ std::optional<double> print_pair(const Order& order, const Counts& counts)
 }
 }  // namespace
 
+/// Dispatches the benchmark driver handling the select subcommand that picks a window size from pilot
+/// trials and the measurement modes using either the public API or the direct capture with optional trimmed
+/// aggregation.
 int main(int argc, char** argv)
 {
     if (argc == 2 && std::string_view(argv[1]) == "select")
@@ -276,7 +313,8 @@ int main(int argc, char** argv)
         std::cout << cyclemeter::choose_cycle_window(pilot).value_or(0) << '\n';
         return 0;
     }
-    if (argc != 5)
+    const bool trimmed = argc == 6 && std::string_view(argv[5]) == "trimmed";
+    if (argc != 5 && !trimmed)
         return 2;
     const bool use_public = std::string_view(argv[1]) == "public";
     window_calls = use_public ? 48 : number(argv[1]);
@@ -318,7 +356,8 @@ int main(int argc, char** argv)
     std::vector<std::optional<double>> changes;
     for (unsigned i = 0; i < groups; ++i)
         changes.push_back(print_pair(orders[i], results[i]));
-    const auto result = cyclemeter::paired_cycle_groups_percent(changes);
+    const auto result = trimmed ? cyclemeter::trimmed_cycle_groups_percent(changes)
+                                : cyclemeter::paired_cycle_groups_percent(changes);
     if (result)
         std::cout << *result << "\n";
     else

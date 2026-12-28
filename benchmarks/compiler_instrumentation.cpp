@@ -15,6 +15,8 @@ constexpr std::uint64_t seed = 0x123456789abcdef0ULL;
 #if defined(CYCLEMETER_BENCHMARK_COMPILER)
 CYCLEMETER_FUNCTION("compiler_benchmark")
 #endif
+/// Keep the arithmetic kernel out of line and select annotation or manual scope by build variant to compare
+/// instrumentation around the same work.
 [[gnu::noinline]] std::uint64_t run_block(std::uint64_t state)
 {
 #if defined(CYCLEMETER_BENCHMARK_MANUAL)
@@ -28,6 +30,8 @@ CYCLEMETER_FUNCTION("compiler_benchmark")
 }
 }  // namespace
 
+/// Parse the iteration count and optional --report flag, run the selected build's kernel and print a JSON
+/// report or per-iteration wall time.
 int main(int argc, char** argv)
 {
     std::uint64_t iterations = 1'000'000;

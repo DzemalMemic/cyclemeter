@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 from compare_reports import median_interval
 
 
+# Runs the benchmark binary, parses ns-per-call and checksum, optionally wraps it in perf stat to
+# collect user-mode cycles and instructions per call for the caller's comparison.
 def measure(binary, iterations, perf):
     argv = [str(binary), str(iterations)]
     if perf:
@@ -38,9 +40,14 @@ def measure(binary, iterations, perf):
     return {"metrics": metrics, "checksum": int(checksum)}
 
 
+# Aggregates each metric across randomized rounds into medians, overhead versus baseline, and CI95
+# comparisons so the caller can decide whether the compiler-emitted scope is lower, higher, or
+# inconclusive against the manual scope.
 def summarize(rounds):
     summary = {}
     for metric in rounds[0]["baseline"]["metrics"]:
+        # Extracts the current metric from every arm in one round while skipping the order key,
+        # producing the per-row sample used by the median and CI calculations.
         def values(row):
             return {arm: result["metrics"][metric] for arm, result in row.items() if arm != "order"}
 
@@ -67,6 +74,9 @@ def summarize(rounds):
     return summary
 
 
+# Parses CLI arguments, randomly orders the four benchmark arms per round, invokes measure, checks
+# checksums match, then writes a JSON report and prints the summary used to validate instrumentation
+# parity.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build", type=Path)

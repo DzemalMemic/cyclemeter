@@ -16,6 +16,8 @@ namespace
 constexpr std::size_t kValueCount = std::size_t{1} << 23;  // 32 MiB of values, far more than the caches hold
 constexpr std::size_t kValuesPerMeasurement = std::size_t{1} << 16;
 
+/// Sum a fixed block of indexed reads in a separate function so both traversal orders exercise the same
+/// loop.
 __attribute__((noinline)) std::uint64_t sum_of(const std::vector<std::uint32_t>& values,
                                                const std::uint32_t* positions)
 {
@@ -26,6 +28,8 @@ __attribute__((noinline)) std::uint64_t sum_of(const std::vector<std::uint32_t>&
 }
 }  // namespace
 
+/// Request cycle, instruction, cache and TLB events before sampling. Compare ordered and shuffled reads and
+/// check that both visit the expected amount of data.
 int main()
 {
     cyclemeter::Options options;

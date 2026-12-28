@@ -2,6 +2,8 @@
 # Builds and tests every supported configuration; prints one line per step.
 cd "$(dirname "$0")/.." || exit 1
 failed=0
+# Log one check and record its failure while allowing later checks to run for a complete
+# verification summary.
 step() {
     local name=$1
     shift
@@ -12,6 +14,8 @@ step() {
         failed=1
     fi
 }
+# Configure a Ninja build with the supplied options, build it and run CTest only after the preceding
+# stages succeed.
 configure_build_test() {
     local dir=$1; shift
     cmake -S . -B "$dir" -G Ninja -DCYCLEMETER_BUILD_TESTS=ON "$@" &&
@@ -26,6 +30,8 @@ step user-space-reads   env CYCLEMETER_COUNTER_ACCESS=user_space ctest --test-di
 step portable-fallback  configure_build_test build-portable -DCMAKE_CXX_COMPILER=g++ -DCYCLEMETER_FORCE_PORTABLE=ON -DCMAKE_CXX_FLAGS=-Werror
 step shared-library     configure_build_test build-shared -DCMAKE_CXX_COMPILER=g++ -DBUILD_SHARED_LIBS=ON
 step format-check       bash -c "find include src tests benchmarks examples -name '*.h' -o -name '*.cpp' | xargs clang-format --dry-run --Werror"
+# Build the separate package consumer against the installation to check that downstream projects can
+# find and link the library.
 consumer() {
     rm -rf verify-logs/consumer verify-logs/prefix && mkdir -p verify-logs/consumer &&
     cmake --install build-gcc-werror --prefix "$PWD/verify-logs/prefix" &&

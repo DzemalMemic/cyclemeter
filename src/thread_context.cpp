@@ -13,6 +13,7 @@ constexpr int kEmptyBlockRounds = 256;
 constexpr int kEnclosingBlockRounds = 64;
 constexpr std::atomic<std::uint32_t> kEveryExecution{1};
 
+/// Exercise the public begin and end calls with no user work to measure their residual cost on this worker.
 CYCLEMETER_ALWAYS_INLINE void measure_empty_block(Region& region)
 {
     const Measurement begin = begin_measurement();
@@ -32,6 +33,8 @@ CYCLEMETER_ALWAYS_INLINE void measure_eight_empty_blocks(Region& region)
     measure_empty_block(region);
 }
 
+/// Expand eight groups of eight empty calls inline to estimate skipped-pair overhead without adding loop
+/// control.
 CYCLEMETER_ALWAYS_INLINE void measure_sixty_four_empty_blocks(Region& region)
 {
     measure_eight_empty_blocks(region);
@@ -45,18 +48,22 @@ CYCLEMETER_ALWAYS_INLINE void measure_sixty_four_empty_blocks(Region& region)
 }
 static_assert(kCalibratedSkippedPairs == 64);
 
-/// Any seed but zero, and not the same in every thread.
+/// Mix the context address with the timestamp to vary the sampling sequence across workers. Force the
+/// low bit to produce an odd, nonzero seed.
 std::uint64_t seed_for(const ThreadContext* context) noexcept
 {
     return (reinterpret_cast<std::uintptr_t>(context) ^ read_timestamp()) | 1U;
 }
 }  // namespace
 
+/// Acquire the registry's frozen counting choice before constructing counters and storage on this thread.
 ThreadContext::ThreadContext()
     : ThreadContext(Registry::instance().counting_for_measuring_thread())
 {
 }
 
+/// Derive both cycle slots and retention limits from the shared layout, then initialize the thread's
+/// sampler and generation.
 ThreadContext::ThreadContext(const CountingChoice& counting)
     : m_registry(Registry::instance())
     , m_counters(counting)
@@ -69,6 +76,8 @@ ThreadContext::ThreadContext(const CountingChoice& counting)
 {
 }
 
+/// Clear the thread-local pointer and prevent recreation before detaching so later destructors cannot
+/// publish into a dead context.
 ThreadContext::~ThreadContext()
 {
     t_current = nullptr;
@@ -76,6 +85,8 @@ ThreadContext::~ThreadContext()
     m_registry.detach(*this);
 }
 
+/// Merge only current-generation tables. Combine their coverage with live slot availability to retain
+/// evidence of earlier readings.
 WorkerCounterReport ThreadContext::merge_for_report(const EventList& events, std::uint64_t generation,
                                                     const std::deque<Region>& regions,
                                                     SamplesByRegion& totals) const
@@ -122,6 +133,8 @@ WorkerCounterReport ThreadContext::merge_for_report(const EventList& events, std
     return report;
 }
 
+/// Set the thread-local pointer before measuring empty blocks so calibration reuses this context. Attach
+/// only the calibrated worker.
 CYCLEMETER_COLD ThreadContext* ThreadContext::create_for_calling_thread()
 {
     if (t_destroyed)
@@ -136,6 +149,8 @@ CYCLEMETER_COLD ThreadContext* ThreadContext::create_for_calling_thread()
     return owner.get();
 }
 
+/// Reopen the child's counters, mark pre-fork snapshots incompatible and recalibrate because the new access
+/// method can differ.
 void ThreadContext::continue_in_forked_child(const CountingChoice& counting) noexcept
 {
     m_counters.reopen(counting);
@@ -145,6 +160,8 @@ void ThreadContext::continue_in_forked_child(const CountingChoice& counting) noe
     measure_instrument_cost();
 }
 
+/// Allocate a stable table for first use, then install it under the registry lock so collectors cannot race
+/// vector growth.
 CYCLEMETER_COLD RegionSamples& ThreadContext::add_samples_for(const Region& region)
 {
     // Allocating is not the work of whatever block this happens to run inside.
@@ -160,6 +177,8 @@ CYCLEMETER_COLD RegionSamples& ThreadContext::add_samples_for(const Region& regi
     return *m_samples[region.index()];
 }
 
+/// Clear the owner's tables before publishing the new generation. Mark enclosing work as disturbed by the
+/// reset cost.
 CYCLEMETER_COLD void ThreadContext::start_generation(std::uint64_t generation) noexcept
 {
     // Clearing is not the work of whatever block this happens to run inside.
@@ -174,8 +193,8 @@ CYCLEMETER_COLD void ThreadContext::start_generation(std::uint64_t generation) n
     m_samples_generation.store(generation, std::memory_order_release);
 }
 
-/// Runs `round` repeatedly and returns the smallest value each quantity reached in `region`. The smallest
-/// result is what always happens; anything above it was noise in that round.
+/// Repeat the calibration set if a reset overlaps it. Take each field's smallest retained value and clear
+/// the hidden table.
 template <typename Round>
 InstrumentCost ThreadContext::smallest_result_of(Region& region, int rounds, Round&& round)
 {
@@ -194,6 +213,8 @@ InstrumentCost ThreadContext::smallest_result_of(Region& region, int rounds, Rou
     return smallest;
 }
 
+/// Temporarily force full sampling and measure empty, nested and skipped costs independently before
+/// restoring the caller's state.
 void ThreadContext::measure_instrument_cost()
 {
     // Calibration measures every round, in blocks that are inside no other block, whatever sampling is
@@ -210,11 +231,13 @@ void ThreadContext::measure_instrument_cost()
     Region& empty_block = m_registry.calibration_region();
     Region& enclosing_block = m_registry.enclosing_calibration_region();
 
+    // Measure a single empty pair repeatedly to estimate the base cost of the instrumentation.
     m_instrument_cost =
         smallest_result_of(empty_block, kEmptyBlockRounds, [&] { measure_empty_block(empty_block); });
 
     // With its own instrument cost already taken out, all that an otherwise empty enclosing block still
     // counts is what was put inside it: first one measured pair, then several skipped ones.
+    // Wrap one measured empty block to isolate the counter cost charged to an enclosing observation.
     const InstrumentCost enclosed_pair = smallest_result_of(enclosing_block, kEnclosingBlockRounds,
                                                             [&]
                                                             {
@@ -224,6 +247,8 @@ void ThreadContext::measure_instrument_cost()
                                                             });
     m_enclosed_pair_cost = enclosed_pair.counters;
 
+    // Force the inner batch to take the skip path and measure its aggregate cost inside one outer
+    // observation.
     m_skipped_pairs_cost = smallest_result_of(enclosing_block, kEnclosingBlockRounds,
                                               [&]
                                               {

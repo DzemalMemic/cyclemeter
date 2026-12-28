@@ -18,6 +18,9 @@ from run_pairs import cpu_snapshot, host_info, noise_summary, resolve_cpu
 EVENTS = ("instructions", "cycles")
 
 
+# Runs a subprocess with a C locale and optional extra environment plus inheritable file
+# descriptors, times out at 120 seconds, and raises a descriptive error on nonzero exit for the
+# measurement helpers.
 def execute(command, pass_fds=(), **environment):
     result = subprocess.run(command, env=dict(os.environ, LC_ALL="C", **environment),
                             capture_output=True, text=True, timeout=120, pass_fds=pass_fds)
@@ -26,6 +29,9 @@ def execute(command, pass_fds=(), **environment):
     return result
 
 
+# Runs perf stat around the benchmark either process-wide or gated through a control pipe pair, then
+# returns per-sample instructions and cycles after verifying the counters were not multiplexed or
+# duplicated.
 def perf_counts(command, samples, window="process"):
     perf = ["perf", "stat", "--no-big-num", "-x", ";", "-e", "{instructions:u,cycles:u}"]
     if window == "controlled":
@@ -56,6 +62,9 @@ def perf_counts(command, samples, window="process"):
     return counts
 
 
+# Picks the default LIKWID instructions-then-cycles event pair for the given CPU by reading
+# /proc/cpuinfo, returning AMD or Intel presets and asking the caller to supply --likwid-events
+# otherwise.
 def marker_events(cpu_id):
     cpu = next(block for block in Path("/proc/cpuinfo").read_text().split("\n\n")
                if block and block.splitlines()[0].partition(":")[2].strip() == str(cpu_id))
@@ -66,6 +75,9 @@ def marker_events(cpu_id):
     raise ValueError("specify --likwid-events for this processor, instructions first and cycles second")
 
 
+# Dispatches one measurement to perf, Cyclemeter, or LIKWID with the appropriate mode string,
+# validating that the Cyclemeter run retained enough uninterrupted samples on the target CPU before
+# returning the per-event means.
 def measure(options, tool, rounds, batch):
     mode = {"perf": "plain", "Cyclemeter": "measure", "LIKWID": "likwid"}[tool]
     if tool == "perf" and options.perf_window == "controlled":
@@ -102,6 +114,8 @@ def measure(options, tool, rounds, batch):
                 **{event: region["events"][event]["mean"] for event in EVENTS})
 
 
+# Returns the per-operation slope of one event between the short and long runs so the caller can
+# cancel fixed startup overhead and compare tools on the added work alone.
 def incremental(short, long, event, batch):
     low, high = short[event], long[event]
     if not (math.isfinite(low) and math.isfinite(high) and 0 < low < high):
@@ -109,6 +123,9 @@ def incremental(short, long, event, batch):
     return (high - low) / batch
 
 
+# Condenses a list of signed percentage differences into median, MAD, absolute percentiles, and
+# modified z-score outlier indices so the reference comparison is reported without being swayed by
+# occasional noise.
 def robust_summary(values):
     center = statistics.median(values)
     deviations = [abs(value - center) for value in values]
@@ -119,6 +136,9 @@ def robust_summary(values):
                 outliers=[i for i, deviation in enumerate(deviations, 1) if deviation > 3.5 * 1.4826 * mad])
 
 
+# Pin the process to one CPU. Measure each tool at the requested rounds and at twice that size.
+# Reverse the complete order on odd zero-based trials before comparing Cyclemeter increments with
+# perf stat and optional LIKWID readings.
 def compare(options):
     if not hasattr(os, "sched_setaffinity"):
         raise ValueError("Linux CPU affinity required")
@@ -182,6 +202,8 @@ def compare(options):
                 likwid_events=options.likwid_events if "LIKWID" in tools else None)
 
 
+# Parses CLI options, validates ranges, resolves each requested CPU, calls compare once per CPU, and
+# optionally writes the raw observations as JSON, returning 2 on recognized failure types.
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("benchmark")

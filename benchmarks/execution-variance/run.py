@@ -14,12 +14,17 @@ from pathlib import Path
 from experiment import BUDGET, CASES, SEED, summarize
 
 
+# Validates the workload is branch or memory and returns the five mode labels the session loop will
+# exercise for it.
 def methods(work):
     if work not in ("branch", "memory"):
         raise ValueError(work)
     return ["control", "fixed", "positive_control", "positive_fixed", "probe"]
 
 
+# Run one native attempt. Validate the exit status, marker, 48 label masks, ring backend, expected
+# check and prelude counts, and switch total below 4096. Return a finite estimate or None for
+# unavailable, the base64 records and the diagnostic fields.
 def observe(mode, work, case, seed):
     positive = mode.startswith("positive_")
     schedule = mode.removeprefix("positive_")
@@ -49,7 +54,17 @@ def observe(mode, work, case, seed):
     expected = 96 if work == "branch" else 384
     if backend != b"ring":
         raise ValueError("unexpected backend")
-    if int(preludes) != {"control": 0, "fixed": 768, "probe": 24}[schedule]:
+    if (
+        int(preludes)
+        != {
+            "control": 0,
+            "fixed": 768,
+            "probe": 24,
+            "late": 0,
+            "buffered": 0,
+            "paired": 384,
+        }[schedule]
+    ):
         raise ValueError("unexpected prelude count")
     if not total.isdigit() or int(total) >= 4096:
         raise ValueError("invalid switch total")
@@ -62,11 +77,13 @@ def observe(mode, work, case, seed):
     return v, raw, [marker, int(calls), backend.decode(), int(preludes), int(total)]
 
 
-def session(work, n):
+# Shuffle active mode and case combinations and share seeds within a case. Charge each combination
+# its own 18-second budget and retain attempts for replay.
+def session(work, n, arms=None):
     rng = random.Random(SEED + 54800 + n)
     rows = {
         (m, c): []
-        for m in methods(work)
+        for m in (methods(work) if arms is None else arms)
         for c in CASES
         if (not m.startswith("positive_") or c == 10001)
         and (m != "probe" or c == 10000)
@@ -99,6 +116,8 @@ def session(work, n):
     )
 
 
+# Smoke-tests the native binary on case 11000 under control and fixed modes, raising if fewer than
+# three attempts return valid values or the median falls outside a plausible 3 to 35 percent band.
 def pilot(work):
     for mode in ["control", "fixed"]:
         shifts = [observe(mode, work, 11000, SEED + i)[0] for i in range(6)]

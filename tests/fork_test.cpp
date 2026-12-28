@@ -29,7 +29,8 @@ bool holds_in_forked_child(Check&& check)
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
-/// True when the region holds exactly `executions` samples whose instruction count is that of real work.
+/// Check the execution count first. If counters are available, also require instruction readings with a
+/// mean above 3,000 to distinguish real work from a parent waiting in waitpid().
 bool measured_own_work(const char* region_name, std::uint64_t executions)
 {
     const RegionReport region = measured(region_name);
@@ -43,11 +44,14 @@ bool measured_own_work(const char* region_name, std::uint64_t executions)
     return instructions.samples > 0 && instructions.mean > 3'000.0;
 }
 
+// Parent measures 50 samples, forked child measures 20 and sees only its own 20 counted with real
+// instruction counts while the parent retains its own samples.
 TEST(ForkTest, ChildMeasuresItsOwnWorkAndStartsWithoutSamples)
 {
     reset();
     measure_spin("fork.simple", 1000, 50);
 
+    // Record fresh observations in the child and verify that its report counts only its own work.
     const bool child_is_right = holds_in_forked_child(
         []
         {
@@ -59,22 +63,29 @@ TEST(ForkTest, ChildMeasuresItsOwnWorkAndStartsWithoutSamples)
     EXPECT_EQ(executions_of(measured("fork.simple")), 50U) << "the parent keeps its own samples";
 }
 
+// After forking a trivial child, the parent measures another batch and the region accumulates both batches,
+// showing forking did not break the parent's counter setup.
 TEST(ForkTest, ParentKeepsMeasuringAfterFork)
 {
     reset();
     measure_spin("fork.parent", 1000, 10);
 
+    // Return success immediately in the child so the parent can check what the fork itself changed.
     EXPECT_TRUE(holds_in_forked_child([] { return true; }));
     measure_spin("fork.parent", 1000, 10);
 
     EXPECT_TRUE(measured_own_work("fork.parent", 20));
 }
 
+// With another thread still alive and holding its region, the forked child measures its own region and sees
+// the other thread's region empty, then the parent retains its sibling thread's samples.
 TEST(ForkTest, ChildOfAMultiThreadedProcessCanMeasure)
 {
     reset();
     std::atomic<bool> other_thread_measures{false};
     std::atomic<bool> may_finish{false};
+    // Hold a worker alive after recording its samples so the child inherits a process with an attached
+    // second thread.
     std::thread other_thread(
         [&]
         {
@@ -86,6 +97,7 @@ TEST(ForkTest, ChildOfAMultiThreadedProcessCanMeasure)
     while (!other_thread_measures.load())
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
 
+    // Measure in the child and check that samples from the parent's other worker have been excluded.
     const bool child_is_right = holds_in_forked_child(
         []
         {
@@ -100,6 +112,8 @@ TEST(ForkTest, ChildOfAMultiThreadedProcessCanMeasure)
     EXPECT_EQ(executions_of(measured("fork.other_thread")), 10U);
 }
 
+// A measurement started before fork and ended in the child is counted as interrupted with no latency
+// sample, because the span crossed the fork boundary.
 TEST(ForkTest, BlockThatIsRunningDuringTheForkIsLeftOutInTheChild)
 {
     SKIP_WITHOUT_HARDWARE_COUNTERS();
@@ -107,6 +121,8 @@ TEST(ForkTest, BlockThatIsRunningDuringTheForkIsLeftOutInTheChild)
     Region& block = region("fork.spanning");
     const Measurement begin = begin_measurement();
 
+    // Close an inherited measurement in the child and check that the interruption suppresses retained
+    // latency.
     const bool child_is_right = holds_in_forked_child(
         [&]
         {
@@ -119,6 +135,8 @@ TEST(ForkTest, BlockThatIsRunningDuringTheForkIsLeftOutInTheChild)
     EXPECT_TRUE(child_is_right);
 }
 
+// With interrupted samples retained, a block spanning the fork keeps its latency sample in the child but
+// drops its counter values since the start readings came from the parent's counters.
 TEST(ForkTest, KeptSampleOfABlockThatSpansAForkHasNoCounterValues)
 {
     SKIP_WITHOUT_HARDWARE_COUNTERS();
@@ -129,6 +147,8 @@ TEST(ForkTest, KeptSampleOfABlockThatSpansAForkHasNoCounterValues)
     Region& block = region("fork.spanning_kept");
     const Measurement begin = begin_measurement();
 
+    // Close the inherited block with interrupted samples enabled and check that latency survives
+    // without inherited instruction counts.
     const bool child_is_right = holds_in_forked_child(
         [&]
         {

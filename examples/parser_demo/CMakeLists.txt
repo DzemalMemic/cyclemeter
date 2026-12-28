@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(cyclemeter_parser_demo LANGUAGES CXX)
+# Build the parser variants against the installed package and register shared validation cases
+# with CTest. The comparison script runs only the selected binaries and skips these checks.
 
 find_package(cyclemeter 0.1 CONFIG REQUIRED)
 

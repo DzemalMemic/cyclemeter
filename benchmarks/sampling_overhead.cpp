@@ -15,6 +15,8 @@ namespace
 using Clock = std::chrono::steady_clock;
 constexpr unsigned kTicks = 500000;
 constexpr unsigned kWarmup = 10000;
+/// Selects the sampling regime for the comparison run, covering uninstrumented, every-tick, globally
+/// sub-sampled, and region-local sub-sampled variants of the same synthetic work.
 enum class Mode
 {
     off,
@@ -23,6 +25,8 @@ enum class Mode
     local,
 };
 
+/// Noinline xorshift inner loop that provides a stable synthetic unit of work for comparing instrumented
+/// and uninstrumented throughput under each Mode.
 [[gnu::noinline]] std::uint64_t tick(std::uint64_t state)
 {
     for (int step = 0; step < 32; ++step)
@@ -34,6 +38,8 @@ enum class Mode
     return state;
 }
 
+/// Drives kTicks tick iterations under the chosen Mode, measures throughput, captures a second timed pass
+/// for tail latencies, validates sample accounting, and prints the CSV row.
 template <Mode mode>
 int run()
 {
@@ -44,6 +50,8 @@ int run()
     configure(options);
     auto& block = region("tick");
     std::uint64_t state = 1234567;
+    // Advance one synthetic tick with no scope, a local sampling override or the configured global policy
+    // to compare overhead on identical work.
     const auto step = [&]
     {
         if constexpr (mode == Mode::off)
@@ -93,6 +101,8 @@ int run()
 }
 }  // namespace
 
+/// Parses the single mode argument and dispatches to the templated run for off, full, global, or local
+/// sampling, returning 2 on an unknown choice.
 int main(int argc, char** argv)
 {
     if (argc != 2)

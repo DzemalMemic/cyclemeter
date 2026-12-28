@@ -10,34 +10,48 @@ ROOT = Path("results")
 HOSTS = {"intel": "Intel · branch", "amd": "ASUS AMD · memory"}
 
 
+# Load a named CSV from the results directory and return its rows as dictionaries so downstream
+# builders can filter and aggregate per-session measurements.
 def read(name):
     with (ROOT / name).open() as stream:
         return list(csv.DictReader(stream))
 
 
+# Return the subset of rows whose string-valued fields match every keyword constraint, letting
+# callers slice session records by host, mode or case without repeating comprehensions.
 def subset(rows, **where):
     return [row for row in rows if all(row[k] == str(v) for k, v in where.items())]
 
 
+# Format a float with the requested decimal places or render an em-dash placeholder when the value
+# is missing, keeping table cells aligned for absent measurements.
 def number(x, digits=5):
     return f"{x:.{digits}f}" if x is not None else "—"
 
 
+# Return the median of a numeric column across the given rows or None when no row has a value, used
+# to summarize six sessions into one representative number.
 def typical(rows, key):
     values = [float(row[key]) for row in rows if row[key]]
     return median(values) if values else None
 
 
+# Count how many rows carry the expected flag in the chosen status column, letting the report tally
+# detections, replays and A/A outcomes across six sessions.
 def hits(rows, key="status", flag="DETECTED"):
     return sum(row[key] == flag for row in rows)
 
 
+# Format the percentage change relative to old. Show a dash for a missing value or a zero baseline.
+# A new value of zero against a nonzero baseline gives -100.0%.
 def change(new, old):
     if new is None or not old:
         return "—"
     return f"{100 * (new / old - 1):+.1f}%"
 
 
+# Render a simple HTML table from a header list and row iterable with escaped cells, used throughout
+# the report for every tabular block.
 def table(head, rows):
     return (
         '<div class="scroll"><table><thead><tr>'
@@ -51,6 +65,8 @@ def table(head, rows):
     )
 
 
+# Plot control and fixed sign intervals by session on a shared axis. Dashed guides mark -0.01%,
+# zero and +0.01%.
 def graphic(rows, title):
     # Linear percentage axis shared by both arms within this panel.
     extent = (
@@ -63,6 +79,8 @@ def graphic(rows, title):
         * 1.08
     )
 
+    # Map a percent value onto the SVG x coordinate within this panel so interval endpoints and the
+    # median dot share the extent computed from the row data.
     def x(v):
         return 490 + 315 * v / extent
 
@@ -100,6 +118,9 @@ def graphic(rows, title):
     return '<div class="scroll">' + "".join(parts) + "</svg></div>"
 
 
+# Assemble probe, cost and sample-loss tables per host and arm. Include medians for slots 6, 7 and
+# 8 and the within-group 7/8 ratio, counts of slot 7 intervals above or below zero, and switch
+# losses.
 def probe_section(data):
     rows = read("probes.csv")
     summary = []
@@ -244,6 +265,8 @@ def replay_grid(data):
     )
 
 
+# Build the stability section with CPI spread and adjacent CPI change bars plus a per-arm table of
+# instruction and event medians, so readers can compare dispersion between control and fixed.
 def dispersion_section(data):
     html = """<section><h2>How stable was the work per window?</h2>
 <p>A/A uses identical inputs. Each bar is the median of six session spreads, computed as 100 × (P90 − P10) / median. Lower values mean a tighter middle 80%. CPI divides calibrated cycles by raw retired instructions. Adjacent changes use the absolute log ratio of non-overlapping neighboring calls, expressed as a relative percent. No diagnostic changes eligibility or the original verdict.</p>"""
@@ -307,6 +330,9 @@ def dispersion_section(data):
     )
 
 
+# Assemble the full HTML report and summary CSV from session and stress measurements plus the
+# history comparison rows, invoking every subsection builder and writing both artefacts under the
+# results directory.
 def build():
     data = read("sessions.csv")
     stress = read("stress.csv")

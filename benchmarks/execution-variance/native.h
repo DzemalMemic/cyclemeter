@@ -18,9 +18,12 @@ constexpr Coefficients amd = {
     -21.584009940273653, 14.334401375891634, 19.542346696394503, -5.632957089053604, -6.540782990493393,
     -16.287957049200703, 23.349580353078263, 1.8138348779032456, 4.715488259034547,  -8.089673856744389};
 
+/// Apply frozen coefficients selected by scale across five kernel radii. Multiply the residual by a
+/// nonnegative weight for the caller's score correction.
 inline double adjustment(double residual, double pair_deviation, double scale)
 {
     const auto& weights = scale == .003 ? amd : intel;
+    // Downweight large normalized deviations with the Cauchy kernel shared by the pair and residual terms.
     const auto kernel = [](double x) { return 1 / (1 + x * x); };
     const double slow = kernel(std::max(0., pair_deviation) / .005);
     const double shifted = kernel(std::max(0., pair_deviation + .007) / .005);
@@ -33,6 +36,8 @@ inline double adjustment(double residual, double pair_deviation, double scale)
     }
     return residual * std::max(0., weight);
 }
+/// Returns the median of the first used values in the buffer using nth_element and, for even counts,
+/// averages with the max of the lower half.
 template <class Buffer>
 double sample_median(Buffer values, size_t used)
 {
@@ -57,6 +62,7 @@ inline std::optional<double> process_change(const std::array<Order, 48>& orders,
         const auto& order = orders[g];
         std::array<bool, 4> complete{};
         for (size_t q = 0; q < 4; ++q)
+            // Accept a count only if it is finite and positive so the subsequent log ratio is defined.
             complete[q] = std::all_of(row.begin() + 4 * q, row.begin() + 4 * q + 4,
                                       [](double c) { return c > 0 && std::isfinite(c); });
         if (std::count(complete.begin(), complete.end(), true) < 3)

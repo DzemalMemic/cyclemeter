@@ -17,6 +17,8 @@ namespace
 {
 constexpr int kReadingsPerInstant = 5;
 
+/// Obtain a monotonic reference in nanoseconds, preferring the raw Linux clock for the tick-rate
+/// comparison.
 std::uint64_t monotonic_nanoseconds() noexcept
 {
 #if defined(__linux__)
@@ -33,11 +35,13 @@ std::uint64_t monotonic_nanoseconds() noexcept
 }
 }  // namespace
 
+/// Save an initial paired clock reading to give future reports a common calibration origin.
 TimestampClock::TimestampClock() noexcept
     : m_start(now())
 {
 }
 
+/// Try five brackets around the timestamp read and retain the narrowest midpoint with its CPU information.
 TimestampReading TimestampClock::now() noexcept
 {
     // The two clocks cannot be read at the same moment; keep the reading where they were closest together.
@@ -65,6 +69,8 @@ TimestampReading TimestampClock::now() noexcept
     return closest;
 }
 
+/// Convert ticks using the reference interval, Mach timebase or a unit scale. Wait when the x86 interval is
+/// too short to trust.
 double TimestampClock::nanoseconds_per_tick() const noexcept
 {
 #if CYCLEMETER_X86_64

@@ -6,20 +6,27 @@ namespace cyclemeter::detail
 {
 namespace
 {
+/// Return the minimum observed cost or zero when a calibration slot collected no values, avoiding the empty
+/// sentinel.
 std::uint64_t smallest_of(const Tally& tally) noexcept
 {
     return tally.count.load() == 0 ? 0 : tally.minimum.load();
 }
 }  // namespace
 
+/// Acquire the copy mutex briefly so a writer that noticed a collector resumes after the protected copy.
 void RegionSamples::wait_for_copy() const { const auto guard = lock(); }
 
+/// Snapshot the source before adding its statistics, keeping any requested worker coverage separate from
+/// the merged totals.
 void RegionSamples::merge(const RegionSamples& other, RegionCounterCoverage* coverage)
 {
     auto snapshot = other.snapshot(coverage);
     merge_values(*snapshot, nullptr);
 }
 
+/// Copy a single worker's table under a pause request. Retry odd or changed versions so diagnostics match
+/// the accepted observation.
 std::unique_ptr<RegionSamples> RegionSamples::snapshot(RegionCounterCoverage* coverage) const
 {
     auto copy = std::make_unique<RegionSamples>(latency_ticks.histogram.exact_capacity(),
@@ -48,6 +55,8 @@ std::unique_ptr<RegionSamples> RegionSamples::snapshot(RegionCounterCoverage* co
     return copy;
 }
 
+/// Combine diagnostics, counts and distributions while preserving mixed batch sizes. Extract the source's
+/// own coverage if requested.
 void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCoverage* coverage) noexcept
 {
     cpu_observations.add(other.cpu_observations.load());
@@ -82,6 +91,8 @@ void RegionSamples::merge_values(const RegionSamples& other, RegionCounterCovera
         kernel_cycles_histogram->merge(*other.kernel_cycles_histogram);
 }
 
+/// Reset the stored counts and distributions under the copy lock, keeping allocated capacity and the
+/// sampling countdown.
 void RegionSamples::clear() noexcept
 {
     const auto guard = lock();
@@ -106,6 +117,8 @@ void RegionSamples::clear() noexcept
     counter_eligible_samples.store(0);
 }
 
+/// Read independent per-field minima for calibration. Different counters may have reached their minima in
+/// different rounds.
 InstrumentCost RegionSamples::smallest_values() const noexcept
 {
     InstrumentCost smallest;
@@ -115,6 +128,8 @@ InstrumentCost RegionSamples::smallest_values() const noexcept
     return smallest;
 }
 
+/// Align allocated slots by region index and skip calibration regions. Merge into the caller's table,
+/// which may hold a report snapshot or the registry's accumulated results for finished workers.
 void merge_samples(const SamplesByRegion& from, SamplesByRegion& into,
                    std::vector<RegionCounterCoverage>* coverage)
 {

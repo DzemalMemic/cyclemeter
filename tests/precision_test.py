@@ -20,7 +20,11 @@ import perf_reference as reference
 import run_pairs
 
 
+# Groups tests for the rdpmc sensitivity CLI covering retry on interrupts status combination
+# estimate validation and inconclusive outcomes.
 class RdpmcSensitivityTest(unittest.TestCase):
+    # Helper that builds a SimpleNamespace stdout carrying a JSON rdpmc report with the given
+    # cycles_per_operation and canonical backend sample and step values.
     @staticmethod
     def rdpmc_report(cycles):
         return SimpleNamespace(
@@ -35,6 +39,8 @@ class RdpmcSensitivityTest(unittest.TestCase):
             )
         )
 
+    # Confirms an interrupted second measurement retries both sides of the pair in order preserves
+    # pair ordering in the saved report and records the correct change percentage.
     def test_interrupted_second_side_retries_both_sides_in_order(self):
         pairs = [(index, series, ("after", "before")) for series in ("positive", "aa") for index in range(1, 25)]
         interrupted = CalledProcessError(2, "benchmark", stderr="cyclemeter: no uninterrupted counter window\n")
@@ -59,6 +65,8 @@ class RdpmcSensitivityTest(unittest.TestCase):
             self.assertEqual(pair["reports"]["before"]["benchmark"]["cycles_per_operation"], 100)
             self.assertAlmostEqual(pair["change_pct"], 0.1)
 
+    # Confirms the CLI returns NOT COMPARABLE status 2 after a second interruption retry and status
+    # 1 for unrelated exit codes or stderr messages leaving no output files.
     def test_cli_returns_not_comparable_after_retry_or_for_other_errors(self):
         diagnostic = "cyclemeter: no uninterrupted counter window"
         interrupted = CalledProcessError(2, "benchmark", stderr=diagnostic)
@@ -86,17 +94,22 @@ class RdpmcSensitivityTest(unittest.TestCase):
                 self.assertEqual(run.call_count, expected_launches)
                 self.assertFalse(list(output.iterdir()))
 
+    # Confirms check_status returns 0 only when the A/A control is clean and the positive control
+    # detects a change and returns 1 for other combinations.
     def test_only_clean_aa_and_detected_positive_control_pass(self):
         self.assertEqual(sensitivity.check_status(0, 1), 0)
         for aa_status, positive_status in ((1, 0), (1, 1), (1, 3), (0, 0), (3, 0)):
             with self.subTest(aa=aa_status, positive=positive_status):
                 self.assertEqual(sensitivity.check_status(aa_status, positive_status), 1)
 
+    # Check that an inconclusive control propagates status 3 when no control has already failed.
     def test_an_inconclusive_control_keeps_its_own_status(self):
         for aa_status, positive_status in ((0, 3), (3, 1), (3, 3)):
             with self.subTest(aa=aa_status, positive=positive_status):
                 self.assertEqual(sensitivity.check_status(aa_status, positive_status), 3)
 
+    # Validates cycle_estimate accepts only positive finite cycles from a fixed rdpmc batch
+    # rejecting backend changes pilot limits mismatched batch sizes and malformed cycle values.
     def test_only_accepts_positive_cycles_from_fixed_rdpmc_batch(self):
         report = dict(backend="user_space", samples=180, step=512, pilot_limited=False,
                       cycles_per_operation=4.75)
@@ -109,10 +122,14 @@ class RdpmcSensitivityTest(unittest.TestCase):
             with self.subTest(cycles=cycles), self.assertRaises(ValueError):
                 sensitivity.cycle_estimate(dict(report, cycles_per_operation=cycles))
 
+    # Confirms the sensitivity CLI returns status 3 and saves twenty-four A/A and twenty-four
+    # positive pairs when the positive interval straddles the threshold.
     def test_cli_preserves_inconclusive_result_for_a_threshold_crossing(self):
         report = dict(backend="user_space", samples=180, step=512, pilot_limited=False)
         positive_estimates = iter([100.02] * 12 + [100.08] * 12)
 
+        # Mock subprocess.run that verifies taskset pinning and the backend environment variable
+        # then returns 100 cycles for baseline rounds and the next scripted estimate otherwise.
         def measure(command, *, env, **kwargs):
             self.assertEqual(command[:3], ["taskset", "-c", "2"])
             self.assertEqual(command[-3:], ["180", "short", "2048"])
@@ -141,7 +158,11 @@ class RdpmcSensitivityTest(unittest.TestCase):
             self.assertEqual(summary["status"], 3)
 
 
+# Groups tests covering CPU list parsing CPU selection topology discovery sibling busy summarisation
+# and interrupt counting used by the runner.
 class NoiseTest(unittest.TestCase):
+    # Confirms parse_cpu_list accepts ranges gaps and whitespace and raises on reversed ranges empty
+    # strings malformed ranges and non-numeric values.
     def test_topology_lists_accept_gaps_and_reject_malformed_ranges(self):
         self.assertEqual(run_pairs.parse_cpu_list("0-2,4\n"), {0, 1, 2, 4})
         self.assertEqual(run_pairs.parse_cpu_list("0"), {0})
@@ -149,6 +170,8 @@ class NoiseTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_pairs.parse_cpu_list(invalid)
 
+    # Confirms select_cpu prefers an allowed CPU whose sibling is idle falls back to lowest id when
+    # topology is empty and raises when no candidate has load data.
     def test_cpu_selection_respects_affinity_and_sibling_contention(self):
         siblings = {0: {1}, 1: {0}, 2: set()}
         loads = {0: 10, 1: 90, 2: 20, 3: 0}
@@ -157,6 +180,8 @@ class NoiseTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_pairs.select_cpu({0, 1}, {0: 10}, siblings)
 
+    # Confirms sibling_cpus parses the CPU topology file and that cpu_snapshot leaves sibling_times
+    # None when the topology file or the cpu_times reader errors.
     def test_topology_discovery_and_unavailable_utilization(self):
         with patch.object(Path, "read_text", return_value="2-3,5"):
             self.assertEqual(run_pairs.sibling_cpus(3), {2, 5})
@@ -167,6 +192,8 @@ class NoiseTest(unittest.TestCase):
                 run_pairs, "cpu_times", side_effect=OSError):
             self.assertIsNone(run_pairs.cpu_snapshot(3)["sibling_times"])
 
+    # Confirms noise_summary reports the busiest sibling with full data as smt_busy_percent and
+    # returns None when timers reset data is missing or siblings disappear.
     def test_sibling_busy_uses_busiest_complete_cpu_and_rejects_resets(self):
         common = dict(frequency_khz=None, interrupts=None, softirqs=None, frequency_transitions=None)
         first = dict(common, sibling_times={2: (80, 50), 3: (100, 20)})
@@ -177,6 +204,8 @@ class NoiseTest(unittest.TestCase):
         del last["sibling_times"][2]
         self.assertIsNone(run_pairs.noise_summary(first, last)["smt_busy_percent"])
 
+    # Follow the CPU header and add the per-CPU NMI entries to the timer counts. Skip the
+    # single-column ERR and MIS totals. Missing files and CPUs yield None.
     def test_interrupt_rows_follow_cpu_header_and_exclude_global_totals(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "interrupts"
@@ -186,6 +215,9 @@ class NoiseTest(unittest.TestCase):
             self.assertEqual(run_pairs.interrupt_count(path, 0), 11)
             self.assertIsNone(run_pairs.interrupt_count(path, 1))
 
+    # Check frequency drift and counter deltas separately. A missing reading or a decreased
+    # cumulative counter leaves that metric unknown. A lower clock frequency still has a measurable
+    # percent change.
     def test_missing_frequency_and_reset_counts_stay_unknown(self):
         start = dict(frequency_khz=2000, interrupts=10, softirqs=12, frequency_transitions=8)
         end = dict(frequency_khz=1800, interrupts=15, softirqs=9, frequency_transitions=11)
@@ -200,11 +232,17 @@ class NoiseTest(unittest.TestCase):
             self.assertIsNone(result[field])
 
 
+# Groups tests for perf_reference covering incremental cancellation perf stderr parsing robust
+# outlier detection control-fd handling marker checks and cyclemeter guards.
 class ReferenceTest(unittest.TestCase):
+    # Builds a shared SimpleNamespace options object describing a two-pair controlled comparison
+    # between the shipped benchmark and LIKWID used as input across tests.
     def setUp(self):
         self.options = SimpleNamespace(cpu=4, perf_window="controlled", rounds=[10], batch=None, samples=100, pairs=2,
                                        benchmark="bench", likwid="required", likwid_events="INS:C0,CYC:C1")
 
+    # Confirms reference.incremental subtracts short-run from long-run counts so the fixed outer
+    # cost cancels and raises when counts shrink are equal or non-finite.
     def test_fixed_outer_cost_cancels_and_bad_counts_fail(self):
         short = dict(cycles=1042)
         self.assertEqual(reference.incremental(short, dict(cycles=2042), "cycles", 10), 100)
@@ -212,6 +250,8 @@ class ReferenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 reference.incremental(short, dict(cycles=count), "cycles", 10)
 
+    # Confirms perf_counts parses grouped per-event lines rejecting empty stderr duplicate events
+    # partial scheduling percentages and not-counted entries.
     def test_grouped_perf_counts_must_be_complete_and_unscheduled_time_is_rejected(self):
         instructions = "5000;;instructions:u;300;100.00\n"
         cycles = "1000;;cycles:u;300;100.00\n"
@@ -223,6 +263,8 @@ class ReferenceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     reference.perf_counts(["bench"], 100)
 
+    # Confirms robust_summary reports median MAD and absolute percentile untouched by outlier
+    # trimming and lists the one-based indices of flagged samples.
     def test_reference_outliers_remain_in_absolute_percentiles(self):
         observed = reference.robust_summary([-1, 0, 1, 2, 160.7])
         self.assertEqual(observed["median"], 1)
@@ -232,6 +274,8 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(reference.robust_summary([1, 1, 1, 2])["outliers"], [4])
         self.assertEqual(reference.robust_summary([1, 1, 1])["outliers"], [])
 
+    # Confirms perf controlled mode supplies --control with an acknowledgement file descriptor
+    # raises when the child does not acknowledge and closes both pipe ends after failure.
     @unittest.skipUnless(hasattr(reference.os, "pipe"), "requires pipes")
     def test_control_requires_acknowledgement_and_closes_descriptors_on_failure(self):
         with patch.object(reference, "execute") as execute:
@@ -245,6 +289,8 @@ class ReferenceTest(unittest.TestCase):
                 with self.assertRaises(OSError):
                     reference.os.fstat(fd)
 
+    # Confirms reference.measure raises an incomplete batch error when the sample count or batch
+    # size reported by the benchmark differs from the requested round and batch.
     def test_marker_count_and_batch_must_match(self):
         with patch.object(reference, "execute") as execute:
             for count, size in ((99, 10), (100, 11)):
@@ -252,12 +298,16 @@ class ReferenceTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "incomplete batch"):
                     reference.measure(self.options, "LIKWID", 10, 10)
 
+    # Confirms the Cyclemeter adapter rejects reports showing counter coverage gaps CPU migrations
+    # counter read failures invalid timestamps or short event samples.
     def test_cyclemeter_requires_full_counter_coverage_and_no_migration(self):
         region = dict(name="work", counter_eligible_samples=95, discarded_samples=5,
                       operations_per_sample=10, cpu_migrations=0, counter_read_failures=0,
                       invalid_timestamps=0, counter_coverage_gaps=0, quality="noisy", interrupted_samples=5,
                       events={name: dict(samples=95, mean=30) for name in reference.EVENTS})
         with patch.object(reference, "execute") as execute:
+            # Helper writing a Cyclemeter report with optional field overrides and invoking
+            # reference.measure so each subcase can tweak a single field under test.
             def read(**changes):
                 report = dict(regions=[dict(region, **changes)], environment=dict(counter_access="system_call"))
                 execute.return_value.stdout = json.dumps(report)
@@ -269,6 +319,8 @@ class ReferenceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read(**changes)
 
+    # Confirms compare pins to the requested CPU reverses the second half of trials so pairs
+    # alternate and reuses the shared batch-size calibration across both tools.
     @patch.object(reference.os, "sched_setaffinity", create=True)
     @patch.object(reference, "host_info", return_value={"model": "test"})
     @patch.object(reference, "cpu_snapshot", return_value=dict(frequency_khz=None, interrupts=None,
@@ -278,6 +330,8 @@ class ReferenceTest(unittest.TestCase):
         execute.side_effect = [SimpleNamespace(stdout="likwid-perf"), SimpleNamespace(stdout="16")]
         calls = []
 
+        # Mock measure callback recording the tool rounds and batch it was called with and returning
+        # synthetic linear counter counts for compare to combine.
         def observe(options, tool, rounds, batch):
             calls.append((tool, rounds, batch))
             return dict(backend="system_call", quality="stable", cycles=3 + rounds * batch,

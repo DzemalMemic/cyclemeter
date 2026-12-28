@@ -16,18 +16,24 @@
 
 namespace
 {
+/// Reject empty fields. The optional digit scan lets the demo compare separate validation with relying on
+/// conversion.
 bool valid_field(std::string_view field)
 {
     if (field.empty())
         return false;
 #ifdef PARSER_LEGACY_DIGIT_SCAN
     // The baseline preserves the extra scan for the before-and-after comparison.
+    // Accept only ASCII decimal digits in the legacy scan so its extra validation cost can be
+    // isolated.
     return std::all_of(field.begin(), field.end(), [](char digit) { return digit >= '0' && digit <= '9'; });
 #else
     return true;
 #endif
 }
 
+/// Parse a base-ten unsigned integer without copying. Reject overflow or unconsumed characters so a numeric
+/// prefix cannot pass as a complete field.
 std::optional<std::uint32_t> convert_field(std::string_view field)
 {
     std::uint32_t number = 0;
@@ -40,6 +46,8 @@ std::optional<std::uint32_t> convert_field(std::string_view field)
 #ifdef PARSER_PROFILE_STAGES
 using RecordFields = std::array<std::string_view, 3>;
 
+/// Time delimiter scanning separately. Store three views into each original record and reject any other
+/// column count.
 bool find_fields(const std::vector<std::string>& records, std::vector<RecordFields>& fields)
 {
     CYCLEMETER_SCOPE(find_commas);
@@ -61,6 +69,8 @@ bool find_fields(const std::vector<std::string>& records, std::vector<RecordFiel
     return true;
 }
 
+/// Measure validation across the prepared views and stop at the first invalid field, isolating this stage
+/// from conversion.
 bool validate_fields(const std::vector<RecordFields>& fields)
 {
     CYCLEMETER_SCOPE(validate_digits);
@@ -71,6 +81,8 @@ bool validate_fields(const std::vector<RecordFields>& fields)
     return true;
 }
 
+/// Time numeric conversion of the prepared fields and sum their values for the correctness check. Propagate
+/// conversion failure as an empty optional.
 std::optional<std::uint64_t> convert_fields(const std::vector<RecordFields>& fields)
 {
     CYCLEMETER_SCOPE(convert_numbers);
@@ -86,6 +98,8 @@ std::optional<std::uint64_t> convert_fields(const std::vector<RecordFields>& fie
     return total;
 }
 #else
+/// Parse exactly three validated fields in one pass and return their sum so the single-stage benchmark has
+/// a checkable result.
 std::optional<std::uint64_t> parse_record(std::string_view record)
 {
     std::uint64_t total = 0;
@@ -107,6 +121,8 @@ std::optional<std::uint64_t> parse_record(std::string_view record)
     return total;
 }
 #endif
+/// Run the selected parser against shared valid and invalid inputs so changes to the measured
+/// implementation can be checked for equivalent results.
 bool check_parser_inputs()
 {
     using cyclemeter::parser_demo::parser_validation_cases;
@@ -132,6 +148,8 @@ bool check_parser_inputs()
 }
 }  // namespace
 
+/// Prepare the sample records, run the selected measurement path and check the result so timing is tied to
+/// a known workload.
 int main(int argument_count, char** arguments)
 {
     if (argument_count == 2 && std::string_view(arguments[1]) == "--check-inputs")

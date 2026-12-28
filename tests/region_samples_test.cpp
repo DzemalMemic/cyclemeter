@@ -15,6 +15,8 @@ constexpr std::size_t kInstructionsSlot = 1;
 constexpr std::size_t kUncountedSlot = 2;
 constexpr SlotSet kCountedSlots = bit_of(kCyclesSlot) | bit_of(kInstructionsSlot);
 
+/// Builds a canonical Sample with fixed latency and counter values, tagging which slots are counted so
+/// individual tests can vary only the coverage of interest.
 Sample sample_counting(SlotSet counted_slots)
 {
     Sample sample{};
@@ -24,6 +26,8 @@ Sample sample_counting(SlotSet counted_slots)
     return sample;
 }
 
+// Recording a sample whose counted set covers cycles and instructions must populate the latency tally and
+// the sums of both counter slots in RegionSamples.
 TEST(RegionSamplesTest, RecordsEveryCountedSlot)
 {
     const auto samples = std::make_unique<RegionSamples>();
@@ -35,6 +39,8 @@ TEST(RegionSamplesTest, RecordsEveryCountedSlot)
     EXPECT_EQ(samples->counters[kInstructionsSlot].sum.load(), 900U);
 }
 
+// Verifies that a slot absent from counted_slots receives no increment, so counters the hardware did not
+// measure remain at zero in the aggregate.
 TEST(RegionSamplesTest, SlotTheProcessorDoesNotCountStaysUnmeasured)
 {
     const auto samples = std::make_unique<RegionSamples>();
@@ -44,6 +50,8 @@ TEST(RegionSamplesTest, SlotTheProcessorDoesNotCountStaysUnmeasured)
     EXPECT_EQ(samples->counters[kUncountedSlot].count.load(), 0U);
 }
 
+// When no slot is counted the latency is still tallied but no counter sum, no counter count, and no cycles
+// histogram entry is produced.
 TEST(RegionSamplesTest, SampleWithoutCountersOnlyAddsLatency)
 {
     const auto samples = std::make_unique<RegionSamples>();
@@ -55,6 +63,8 @@ TEST(RegionSamplesTest, SampleWithoutCountersOnlyAddsLatency)
     EXPECT_EQ(samples->cycles_histogram.value_at_quantile(0.5), 0U);
 }
 
+// Only the designated cycles slot populates the cycles_histogram, so if the caller passes kNoSlot as the
+// cycles slot the histogram stays empty despite recorded counters.
 TEST(RegionSamplesTest, OnlyTheCyclesSlotFeedsTheHistogram)
 {
     const auto with_cycles = std::make_unique<RegionSamples>();
@@ -67,6 +77,9 @@ TEST(RegionSamplesTest, OnlyTheCyclesSlotFeedsTheHistogram)
     EXPECT_EQ(without_cycles->cycles_histogram.value_at_quantile(0.5), 0U);
 }
 
+// Two samples, one migrated and one with a schedule change, merge into a snapshot that accounts for
+// interruptions, migrations, schedule changes, discards and eligible samples correctly, while clear wipes
+// the live copy.
 TEST(RegionSamplesTest, MigrationAndScheduleChangeAreOneInterruption)
 {
     const auto live = std::make_unique<RegionSamples>();
@@ -92,6 +105,9 @@ TEST(RegionSamplesTest, MigrationAndScheduleChangeAreOneInterruption)
     EXPECT_EQ(live->discarded_samples.load(), 0U);
 }
 
+// A background thread keeps recording while the main thread repeatedly clears and merges the live
+// aggregate, asserting that each merged snapshot stays internally consistent across all tallies, histograms
+// and coverage.
 TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
 {
     const auto live = std::make_unique<RegionSamples>(32, true);
@@ -101,6 +117,8 @@ TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
 
     std::atomic<bool> stop{false};
     std::atomic<bool> started{false};
+    // Publish one sample before signaling readiness, then keep recording while the reader checks
+    // snapshots for internal consistency.
     std::thread writer(
         [&]
         {
@@ -132,6 +150,8 @@ TEST(RegionSamplesTest, LiveMergeKeepsEachSampleIntact)
     EXPECT_TRUE(consistent);
 }
 
+// Use the second fixture slot for kernel cycles and omit it from one sample. Check separate merged
+// distributions and coverage for the two cycle scopes.
 TEST(RegionSamplesTest, KernelCyclesUseTheirOwnDistributionAndCoverage)
 {
     const auto samples = std::make_unique<RegionSamples>(2, true);
@@ -150,6 +170,8 @@ TEST(RegionSamplesTest, KernelCyclesUseTheirOwnDistributionAndCoverage)
     EXPECT_EQ(copy->kernel_cycles_histogram->sorted_values(1), (std::vector<std::uint64_t>{900}));
 }
 
+// With capacity for exact smallest values, the smallest_values result picks the minimum per quantity
+// independently so the fastest latency and smallest counter can come from different samples.
 TEST(RegionSamplesTest, SmallestValuesAreTakenPerQuantity)
 {
     const auto samples = std::make_unique<RegionSamples>();
@@ -165,6 +187,8 @@ TEST(RegionSamplesTest, SmallestValuesAreTakenPerQuantity)
     EXPECT_EQ(smallest.counters[kInstructionsSlot], 900U);
 }
 
+// Calling smallest_values on an empty aggregate yields zeros for latency and every counter slot, giving
+// callers a safe default when no data has been recorded.
 TEST(RegionSamplesTest, SmallestValuesOfNothingAreZero)
 {
     const auto samples = std::make_unique<RegionSamples>();

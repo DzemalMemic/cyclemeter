@@ -3,6 +3,10 @@
 Cyclemeter measures CPU cycles, instructions and latency in named blocks of C++ code.
 Use paired measurements to check whether a change made a block more expensive.
 
+[Start measuring](docs/measurement-guide.md) · [How the code works](docs/measurement-internals.md) · [Read a report](docs/report-reference.md) · [Short operations](docs/short-operations.md)
+
+[Benchmark overview](#benchmark-overview) · [Quality study](docs/benchmarks/quality/README.md) · [Run the comparison](docs/benchmarks/tuning/README.md#reproduction)
+
 ## Try the CSV parser demo
 
 From this checkout, run one command on Linux with access to hardware performance counters, Bash,
@@ -72,6 +76,67 @@ target_link_libraries(my_app PRIVATE cyclemeter::cyclemeter)
 The [standalone parser CMake project](examples/parser_demo/CMakeLists.txt) uses
 the same installed package.
 
+## Benchmark overview
+
+Each row links to its workload and evidence. The six-tool studies and the later
+Cyclemeter-only runs used separate sessions. Rankings apply to the stated comparison.
+
+| Category | Observed result or supported workflow | Evidence |
+| --- | --- | --- |
+| A/B precision | Narrowest aggregate normalized interval width, 0.925, in 32 matched comparisons across the four tools with complete workload coverage. | [Six tools](docs/benchmarks/adaptive-windows/six-tools/README.md) |
+| Retired instructions | A range of one instruction in the first ten consecutive QuickSort measurements on each CPU. This measures repeatability. | [First ten observations](docs/benchmarks/quicksort/first-ten.csv) |
+| QuickSort median latency | Lowest observed median of six counter tools on both CPUs, 505.81 µs on AMD and 646.28 µs on Intel. Google Benchmark had lower cycle dispersion on AMD and perf stat on Intel. | [10000 integers](docs/benchmarks/quicksort/README.md) |
+| Detection of +0.01% | 17/36 exact replays detected, 19 INCONCLUSIVE. Adding one step on hardware yielded 18/36 detections. | [Adaptive controls](docs/benchmarks/tuning/windows.csv) |
+| RDPMC overhead | Two-event empty pairs measured 112.98 ns on AMD and 168.40 ns on Intel. The matched baseline measured 113.75 and 168.14 ns. | [Paired builds](docs/benchmarks/tuning/empty.csv) |
+| Runtime sampling | Randomized per-region intervals and optional bounded, deferred publication. Measure whole-tick tails alongside average cost. | [Sampling protocol](#deferred-recording-in-a-hot-loop) |
+| LLVM instrumentation | An optional compiler pass inserts region hooks. The benchmark includes a manual control and an uninstrumented baseline. | [Compiler results](docs/benchmarks/compiler-instrumentation/README.md) |
+| Statistical reliability | The CLI checks A/A before A/B, accounts for planned checks and retains INCONCLUSIVE when the evidence is insufficient. | [Decision rules](docs/measurement-guide.md#decide-whether-a-change-is-real) |
+
+### Can branch preparation resolve a 0.01% change?
+
+In a separate [four-counter experiment](docs/benchmarks/execution-variance/paired/README.md),
+a predictable loop before each A/B or B/A pair narrowed the Intel branching A/B interval
+by 6.4% versus buffered capture, while the A/A interval widened by 2.8%.
+The paired variant detected an exact +0.01% replay in **0/6 Intel branching sessions**.
+It detected a real extra iteration in 2/6. On Intel memory and AMD branching it resolved
+both signs of the replay in 6/6. AMD memory was asymmetric at 5/6 positive and 0/6 negative.
+The variant remains experimental. Miss counts never change the verdict.
+
+![Adjusted A/A intervals by session with the ±0.01% target band](docs/benchmarks/execution-variance/paired/intervals.png)
+
+[Full results and method](docs/benchmarks/execution-variance/paired/README.md) ·
+[Session data](docs/benchmarks/execution-variance/paired/sessions.csv) ·
+[Warm-up and buffered validation](docs/benchmarks/execution-variance/residency/README.md)
+
+### Measurement quality on AMD and Intel
+
+[Six sessions on each host](docs/benchmarks/tuning/README.md) gave each method 18 seconds.
+All **72 A/A intervals included zero**, including 36 fresh checks with separate pilots.
+The exact +0.01% replay produced **17/36 detections**, down from 18/36 in the
+[preceding run](docs/benchmarks/quality/README.md). Replaying the old median on the
+same new samples also gave 17/36. The change in count cannot be attributed to the estimator.
+
+![Exact replay and physical control detections by CPU, workload and session](docs/benchmarks/tuning/sensitivity.png)
+
+The new pilot narrowed the median A/B interval width for AMD memory by **8.7%**
+on the same data. All six memory results still came back INCONCLUSIVE on each CPU.
+The hardware control adds one step to 10000. Its cycle cost depends on the workload.
+[Same-sample comparison](docs/benchmarks/tuning/median-reference.csv) ·
+[Independent A/A checks](docs/benchmarks/tuning/holdouts.csv)
+
+![Two-event empty pairs and whole-tick p99.9 and p99.99 by session](docs/benchmarks/tuning/cost.png)
+
+The full empty pair was cheaper in all six AMD sessions. Intel showed no consistent
+gain. At one sample per 100 calls on average, synthetic tick p99.9 stayed at 190 ns
+on AMD and rose from 293.75 to 298.25 ns on Intel.
+
+![QuickSort relative MAD across processes for compact and packed preparation](docs/benchmarks/tuning/dispersion.png)
+
+Compact preparation had lower median cycle dispersion than the new packed variant
+on both hosts. Neither met the repeatability target.
+[Ten consecutive sorts per arm](docs/benchmarks/tuning/first-ten.csv) ·
+[Protocol and limitations](docs/benchmarks/tuning/README.md#protocol)
+
 ## What Cyclemeter measures
 
 A small C++ library that measures what a block of code costs the processor. You mark a block, run the program, and
@@ -79,12 +144,11 @@ get a report with, for every block:
 
 - **core cycles** and **retired instructions** for the measuring thread, with optional separate user and kernel counts,
 - **branches**, **cache misses**, **TLB misses** or other processor events of your choice,
-- **wall-clock latency**, from the time-stamp counter or the platform's steady clock.
+- **elapsed time**, from the time-stamp counter, Mach continuous clock or steady clock.
 
-The numbers are read from the processor's performance counters on the thread that runs the block. Time the thread
-spends switched out is therefore not counted as work, and two runs of the same code report practically the same
-number of instructions. A second tool compares the reports of two runs and fails when a block got more expensive,
-which turns a benchmark into a regression check.
+Elapsed time includes waits. Hardware events count work while the measuring thread runs in the chosen
+scope. A thread without hardware access can still report latency. To check a change, compare the
+[paired measurements](docs/measurement-guide.md#run-a-comparison) against an explicit limit.
 
 ```cpp
 #include <cyclemeter/cyclemeter.h>
@@ -133,17 +197,13 @@ Contents: [Why measure this way](#why-measure-this-way) · [Benchmark results](#
 
 ## Why measure this way
 
-A benchmark that reads a clock before and after a block answers "how long did it take this time". That number
-includes everything that happened to the thread meanwhile: other processes, interrupts, a neighbouring virtual
-machine, the processor changing frequency. It moves from run to run, so small regressions disappear in the noise
-and nobody trusts a 3 % difference.
-
-Counters answer a different question: "how much work did the processor do for this block".
+A clock measures elapsed time. A lock wait, a competing thread or a frequency change can move that
+number between runs. Hardware events help distinguish changes in executed work from changes in its cost.
 
 | Number | What it tells you | How stable it is |
 | --- | --- | --- |
-| Instructions | How much code ran. Changes only when the code or its input changes. | Practically identical on every run. |
-| Cycles | What the work really cost the processor, including cache misses and mispredicted branches. | Median is stable; single samples vary. |
+| Instructions | How many instructions retired in the selected scope. | Often repeatable for a fixed execution path. |
+| Cycles | What the work really cost the processor, including cache misses and mispredicted branches. | Check the spread and repeatability of the median. |
 | Latency | How long the caller waited, including everything that delayed the thread. | Noisy, with a long tail on shared machines. |
 
 Measured in a KVM guest while this library was developed, on a block of pure computation (200,000 samples):
@@ -158,10 +218,10 @@ The clock's worst sample is more than 2,600 times its median. The instruction co
 
 What this gives a benchmark:
 
-- **A number you can gate on.** Instructions are stable enough for a limit of 1 %; see
-  [Comparing two runs](#comparing-two-runs).
-- **An explanation, not only a result.** When cycles differ and instructions do not, cache or TLB misses or
-  mispredicted branches say why; see [Choosing what to count](#choosing-what-to-count).
+- **Regression limits.** The default instruction limit is 1%. Verify repeatability for your workload
+  before [comparing two runs](#comparing-two-runs).
+- **Diagnostic clues.** When cycles differ with similar instruction counts, examine cache misses, TLB
+  misses and branch mispredictions. Test a suspected cause with a [controlled change](#choosing-what-to-count).
 - **Blocks inside the real program.** You measure the code where it runs, under real load and with real data,
   not a copy of it in a tight loop that has a warm cache and a trained branch predictor.
 - **Measurement overhead.** Cyclemeter subtracts an estimate of its own cost from the reported values.
@@ -173,9 +233,9 @@ How it relates to the tools a C++ project usually has already:
 
 | Tool | Answers | Cyclemeter adds |
 | --- | --- | --- |
-| A clock around the block (`std::chrono`) | How long this call took. | Work instead of time: cycles, instructions and their causes. |
+| A clock around the block (`std::chrono`) | How long this call took. | Cycles and instructions alongside latency. |
 | Google Benchmark | How long a function takes in isolation, in a loop. | Counters per block, inside the real program as well as in a benchmark. |
-| `perf stat`, `perf record` | Counters for the whole process, or where samples land. | Exact counts for one named block, per execution, with percentiles. |
+| `perf stat`, `perf record` | Counters for the whole process, or where samples land. | Compensated counts for selected executions of a named block, with cycle percentiles. |
 | A trace profiler | When each scope ran and how long, on a timeline. | What each scope cost the processor, summarised over all executions. |
 
 ## Benchmark results
@@ -192,6 +252,9 @@ The p99.99 comparison remained `INCONCLUSIVE` on both hosts.
 [Round data and paired changes](docs/benchmarks/adaptive-windows/README.md#synthetic-ticks)
 
 ### Instrumentation overhead
+
+The following earlier study used different builds and host-native compilers.
+[Current matched two-event results](docs/benchmarks/tuning/README.md) are reported separately.
 
 ![Baseline and updated RDPMC cost with one, two and four events, plus synthetic tick timings](docs/benchmarks/rdpmc-sampling/linux.png)
 
@@ -438,13 +501,14 @@ Each command must write one Cyclemeter JSON report to stdout.
 
 The doctor runs a small counter probe and reports the actual backend and the number of
 valid cycle and instruction samples. On Linux it also reports the selected CPU and
-visible sibling utilization. For reproducible runs, use the same explicit `--cpu`.
+visible sibling utilization, interrupt deltas and endpoint frequency changes. Noise warnings
+are advisory. For reproducible runs, use the same explicit `--cpu`.
 A portable build can run the doctor and display saved comparisons. Its latency-only
 reports cannot support hardware-counter comparisons.
 
 The comparison first runs the baseline against itself (A/A). Both bounds for each metric
-must lie inside the corresponding symmetric tolerance around zero before the A/B phase
-starts. Each phase uses fresh processes in alternating order and can evaluate after 12,
+must lie inside the corresponding symmetric tolerance and the interval must include zero
+before the A/B phase starts. Each phase uses fresh processes in alternating order and can evaluate after 12,
 24, 48 or 96 pairs, up to `--max-pairs` (default 48 per phase). Build both commands with
 comparable settings. For short repeatable work, use the same fixed batch in each command.
 
@@ -454,6 +518,12 @@ in percentage points. Set `Options::exact_samples_per_region` high enough to ret
 cycle samples when using this option. The intervals use the exact sign test with a Bonferroni correction
 for all planned checks and metrics in each phase. Their coverage assumes independent
 paired changes from a common distribution. CPU affinity alone cannot ensure these conditions.
+
+An A/A cycle row includes `detection_floor_pp`, a planning estimate of the excess above
+the decision boundary for 80% empirical sign-test power at this pair count. A null value
+means the estimate is unavailable. The estimate never overrides the verdict.
+Fully covered pairs of branch or cache events enable miss-rate diagnostics.
+[Assumptions and examples](docs/measurement-guide.md#what-the-estimated-detection-floor-means)
 
 The CLI keeps all raw reports in `aa/` and `ab/`, along with `summary.json` and a
 standalone `report.html`. The `report` command combines saved summaries into expandable
@@ -520,11 +590,11 @@ The head describes the run:
 
 | Line | Meaning |
 | --- | --- |
-| `counters` | How counters are read: in user space with `RDPMC`, with a system call, or `unavailable, latency only`. Then what they cover: `user mode`, or `user and kernel mode`. |
+| `counters` | The read method is user space (`RDPMC`), a system call, or `unavailable, latency only`. When available, the suffix identifies user mode, combined user and kernel mode, or a fallback to user mode after a kernel refusal. A separate kernel request shows `kernel-only events requested` or `separate user and kernel events requested`. Check the sample counts to see what was actually recorded. |
 | `sampling` | Shown when only one execution in N is measured, see [Sampling a hot path](#sampling-a-hot-path). |
 | `threads` | How many threads measured, and how many of them had no counters. |
 | `timestamps` | The clock behind latency and its frequency. A note appears when the processor does not mark its time-stamp counter as invariant, which is common in virtual machines. |
-| `compensated` | What one measurement costs by itself. This has already been subtracted from every sample. |
+| `compensated` | Empty-pair estimates for the first worker. Each worker already applied its own correction. |
 
 Each region then shows:
 
@@ -533,20 +603,19 @@ Each region then shows:
 | `samples` | Valid latency samples. `interrupted` counts executions affected by a counter schedule change, CPU migration or instrument setup. These are excluded by default. `skipped` counts executions passed over by sampling. |
 | `quality` | A diagnostic for repeatable workloads and the number of CPU migrations observed at measurement boundaries. |
 | `latency ns` | Wall-clock time of the retained executions. |
-| `all measured latency ns` | Includes the measured executions excluded by the interrupt filter. Shown when the filter removed valid latency readings. |
-| `sample quality` | Counter schedule changes, instrument setup, failed reads, counter coverage gaps and backward timestamps. One sample can contribute to multiple counts. |
+| `all measured latency ns` | Includes valid times for discarded interruptions and incomplete operations. Shown when their inclusion adds readings. |
+| `sample quality` | Counter schedule changes, instrument disturbances, counter read failures, counter coverage gaps and invalid timestamps. One sample can contribute to multiple counts. |
 | `cycles` | Primary processor cycles, using user mode by default or legacy combined counting when requested and available. |
 | `kernel cycles` and `kernel <event>` | Independent kernel-only readings requested through `Options::kernel_events`. |
-| `instructions` | Instructions executed, with instructions per cycle. As a rule of thumb, below 1 per cycle the block mostly waits for memory or recovers from mispredicted branches, and 2 or more is code that flows. |
-| other events | Minimum, mean and maximum per execution, with a ratio where one applies (misses as a share of branches or of cache references). |
+| `instructions` | Retired instructions, with instructions per cycle when available. Check common coverage before interpreting this ratio. |
+| other events | Minimum, mean and maximum per execution, with ratios such as misses as a share of branches or cache references. For `ref_cycles`, matching cycle and reference sample counts and a positive reference mean enable cycles per reference cycle. |
 
 How to read it:
 
-- Compare **instructions** between two versions of the code. A change there is a change in the code path.
-- Use the **median of cycles** as the cost of the block. The gap between median and p99 shows how much the
-  environment disturbs it.
-- A large gap between **latency** and what the cycles would take means the block waited: on a lock, on I/O, or
-  for the processor.
+- Check [sample accounting](docs/report-reference.md#account-for-every-execution) before reading the numbers.
+- Compare **instructions** for equivalent inputs and counting scopes. A change can point to a different code path.
+- Use **median cycles** for typical processor cost. Check p99 for occasional expensive executions.
+- Higher **latency** with similar cycles can indicate waiting, frequency changes or differences in coverage.
 - Percentiles normally use the midpoint of a histogram bucket. A small change can stay within one bucket.
   Set `Options::exact_samples_per_region` before the first measurement to retain exact values for latency
   and both cycle distributions. The limit applies to each worker and to the merged region. If a distribution exceeds the limit,
@@ -640,7 +709,7 @@ cyclemeter::configure(options);
 | `cycles`, `instructions` | Processor cycles and instructions of the thread, in user mode. |
 | `ref_cycles` | Reference cycles from Linux `PERF_COUNT_HW_REF_CPU_CYCLES`, independent of frequency scaling where supported. |
 | `branches`, `branch_misses` | Branches executed, and those the processor predicted wrongly. |
-| `cache_references`, `cache_misses` | Memory accesses that reached the last-level cache, and those it could not serve. |
+| `cache_references`, `cache_misses` | Linux generic cache references and misses. The hardware mapping depends on the processor. |
 | `l1_data_misses`, `l1_instruction_misses` | Reads that missed the first-level data or instruction cache. |
 | `data_tlb_misses`, `instruction_tlb_misses` | Address translations that missed the TLB. |
 | `frontend_stall_cycles` | Cycles in which the processor could not supply instructions to execute. |
@@ -656,7 +725,7 @@ hypervisor does not offer is reported as "not measured". Fewer events make each 
 of a process count the same events, and the choice is final once any thread has measured; `configure()` throws
 `std::logic_error` on a later change and `std::invalid_argument` for more than six events or a repeated one.
 
-Events explain why equal instruction counts cost different numbers of cycles. `examples/custom_events.cpp`
+Events help investigate why equal instruction counts can cost different numbers of cycles. `examples/custom_events.cpp`
 reads the same 65,536 values in memory order and in shuffled order:
 
 ```
@@ -719,7 +788,7 @@ spin_1000
 ### Deferred recording in a hot loop
 
 Use one `DeferredRecorder` per thread for a non-nested region. Its random sampling interval is
-independent of global sampling. Publication of a selected sample moves to the next invocation,
+independent of global sampling. By default, a selected sample is published on the next invocation,
 including a skipped one. The work still costs time. Flush on the owning thread before reading a report.
 
 ```cpp
@@ -729,9 +798,18 @@ for (auto& tick : ticks)
 recorder.flush();
 ```
 
-The destructor flushes the last sample. A reset invalidates pending samples. A selected operation
+A third constructor argument sets a positive buffer capacity. At capacity the next call
+publishes just the oldest entry. A larger buffer postpones visibility and adds work to
+an explicit flush. The destructor flushes all remaining samples. A reset invalidates pending samples. A selected operation
 that throws is discarded and the exception propagates. Do not nest instrumentation inside the
 callback, use the recorder inside a measured block, or pass it to another thread.
+
+### Periodic monitoring
+
+Call `cyclemeter::PeriodicReporter::poll()` on one existing telemetry thread.
+The first call returns a cumulative report. Calls before the next interval return
+`std::nullopt`. The reporter does not start a thread or reset samples.
+[Worker flushes, snapshot costs and a C++ example](docs/measurement-guide.md#sample-a-hot-loop-and-collect-snapshots)
 
 ### Sampling one region at a different rate
 
@@ -873,9 +951,10 @@ Keep the input, scripts, linked libraries and build settings fixed. A failed run
 reports in place and returns 2.
 
 Both the paired runner and the reference script accept `--cpu auto`. They sample `/proc/stat`
-for 250 ms and choose one allowed CPU with the lowest combined busy percentage of that CPU
-and its visible SMT siblings. Ties favour lower individual load and then lower CPU number.
-The choice stays fixed across pairs. Missing topology permits selection by individual load.
+over three 100 ms windows. Among allowed CPUs with complete load data they prefer known
+topology and minimize the busiest window for the CPU plus visible SMT siblings.
+Ties favour lower total family load, lower individual load and then lower CPU number.
+The choice stays fixed across pairs. Unknown topology falls back to individual load.
 For comparisons across separate invocations, pin the same explicit CPU in both.
 
 `environment.host.smt_siblings` lists the other logical CPUs sharing the core according to
@@ -910,6 +989,15 @@ are one run. Correlated load or a systematic order effect can invalidate the int
 - An interval spanning the limit is inconclusive. Check host load and repeat with more pairs.
 - Incompatible data takes precedence over a regression, which takes precedence over uncertainty.
   No pairs are silently dropped. `--report-only` keeps the output and suppresses comparison failures.
+
+### Preparing a region before a hot loop
+
+After configuring Cyclemeter, call `cyclemeter::prepare_region(block)` on each thread that
+will measure `block`. This optional call initializes the thread's counters, calibrates the
+instrument on first use and allocates the region's sample storage. Like the first measurement,
+it fixes the counter options. Call it outside timed blocks, before warming up the workload.
+It records no sample and consumes no sampling slot. Repeating it preserves existing samples.
+Setup still costs time and can affect cache state.
 
 ### Batching short operations
 
@@ -1177,7 +1265,7 @@ measure. To measure a separate phase, save the current report before resetting.
 ## How a sample is taken
 
 ```
-schedule sequence | counters | timestamp | ... block ... | timestamp | counters | schedule sequence
+CPU | schedule sequence | counters | timestamp | ... block ... | timestamp | counters | schedule sequence | CPU
 ```
 
 - **Counters.** Each thread opens one pinned `perf_event` group with the chosen events (user mode, and kernel
@@ -1200,9 +1288,9 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   A sample also counts as interrupted when the instrument had to do one-time setup inside the block, such as
   the first use of a region there. The filtered statistics exclude these samples by default. Their valid
   latency readings remain in `all_latency_ns`.
-- **Compensation.** Every thread first measures an empty block 256 times. The smallest result for each quantity
-  is what the instrument itself always adds, and is subtracted from every sample. Because the smallest result is
-  used, compensation errs towards reporting slightly too much rather than too little.
+- **Compensation.** Every thread first measures an empty block 256 times. The minimum for each quantity
+  estimates recurring overhead. The worker subtracts that estimate with a floor of zero. Residual bias can
+  remain in either direction. See the [worked calculation](docs/measurement-internals.md#5-remove-estimated-overhead-and-publish).
 - **Nested blocks.** A thread counts the begin/end pairs it completes and clocks the time it spends in
   those made inside another measurement. An enclosing block subtracts that time, and one calibrated pair
   cost per inner pair, from its own sample.
@@ -1211,7 +1299,7 @@ schedule sequence | counters | timestamp | ... block ... | timestamp | counters 
   costs is calibrated as well, 64 skipped pairs inside one measured block, so that an enclosing block can
   subtract it.
 - **Recording.** Each worker publishes a sample and its diagnostics under one version number.
-  The ordinary recording path takes no mutex. A live collector requests a pause for that worker's
+  The uncontended publication path takes no mutex. A live collector requests a pause for that worker's
   region and retries if a write overlapped its copy. Collecting large exact distributions can delay
   the worker. Prefer collection between runs. The default histogram uses 32 buckets per power of two.
   Exact mode stores bounded values and sorts them during collection.
@@ -1240,14 +1328,16 @@ empty pair took 34.6 ns before coherent live snapshots and 49.4 ns with a mutex 
 
 Known limits:
 
-- A block shorter than about a hundred cycles is smaller than the instrument. Measure a batch.
+- The resolution limit depends on the measured overhead. Check `minimum_reliable_cycles` when calibrated. For short blocks, [measure a batch](docs/short-operations.md).
 - Cycles do not include waiting. A block that blocks on a lock or on I/O shows it in latency only.
 - Primary hardware events count user-mode work by default. Use the explicit kernel list or combined mode
   to observe kernel instructions and cycles.
 - Counters belong to a thread. Work handed to another thread has to be measured there.
 - Every measuring thread calibrates itself when it starts, which takes a few milliseconds where counter reads
   are slow. Programs that start many short-lived measuring threads pay that each time.
-- Sampling has one interval for the whole process; it cannot be set per region.
+- `Options::measure_one_in` sets the global default. Each thread shares one countdown across ordinary regions.
+  [Explicit intervals](#sampling-one-region-at-a-different-rate) use a separate countdown per thread and region.
+  Each `DeferredRecorder` owns its own countdown.
 - An enclosing block still carries roughly a hundred cycles per measured block inside it on the development
   machine. Compare instructions, not cycles, for blocks that contain other measured blocks.
 - Each measuring thread uses one of the processor's counters per chosen event (commonly 6 or 8 exist) and one
@@ -1259,7 +1349,8 @@ Known limits:
 - Processors that mix two kinds of cores (performance and efficiency) are not handled: the counters are opened
   for one kind only.
 - As a shared library it must stay loaded: it registers `fork()` handlers that cannot be removed.
-- A block that is running during `fork()` is left out in the child.
+- A block spanning `fork()` loses its counter deltas in the child. It is interrupted and filtered by default.
+  With `discard_interrupted_samples = false` the child can retain its valid latency. See the [fork tests](tests/fork_test.cpp).
 
 ## Troubleshooting
 
@@ -1267,9 +1358,9 @@ Known limits:
 | --- | --- |
 | `counters      unavailable, latency only` | The process may not open counters. Check `sysctl kernel.perf_event_paranoid` (needs 2 or lower, or `CAP_PERFMON`), that the machine has a performance monitoring unit (`perf stat true` works), and that a container's seccomp profile allows `perf_event_open`. |
 | `threads … without hardware counters` | Those threads could not open counters, usually because file descriptors ran out. Raise `ulimit -n` or choose fewer events. |
-| An event shows `not measured` | The processor or hypervisor does not offer it. Choose another event. |
+| An event shows `not measured` | Check the event list, counting scope, worker availability and sample counts. Unsupported events, failed reads and incomplete coverage can all leave a slot without observations. |
 | Most samples are `interrupted` | The block sleeps, waits, or runs long enough to be switched out, or the machine is overloaded. For blocks that wait on purpose, turn `discard_interrupted_samples` off. |
-| The program runs much slower while measuring | Counter reads trap to a hypervisor. Results stay correct; measure fewer or larger blocks, or measure on bare metal. |
+| The program runs much slower while measuring | Counter reads can be expensive in a virtual machine. Check the backend and empty-pair cost. Try fewer events or larger batches and compare with an uninstrumented run before drawing conclusions. |
 | `timestamps … (not marked invariant by the processor)` | Usual in virtual machines. Latency then depends on how steady that counter is on the machine; cycles and instructions are not affected. |
 | `std::logic_error` from `configure()` | The events or kernel mode were changed after a thread had measured. Choose both before the first measurement; `measure_one_in` and `discard_interrupted_samples` may change later. |
 | `user mode only (the kernel refused to count kernel mode)` | The process may not count kernel events. For a dedicated benchmark that needs them, grant `CAP_PERFMON` to the measuring process or service. |
@@ -1316,7 +1407,7 @@ target_link_libraries(my_target PRIVATE cyclemeter::cyclemeter)
 | `CYCLEMETER_FORCE_PORTABLE` | Use only `std::chrono`: no counters, no TSC. |
 | `CYCLEMETER_BENCHMARK_LIKWID` | Off by default. Adds the optional LIKWID mode to the accuracy benchmark. |
 | `CYCLEMETER_BUILD_TESTS` | Off by default. Enable to build the GoogleTest suite. |
-| `CYCLEMETER_BUILD_BENCHMARKS`, `CYCLEMETER_BUILD_EXAMPLES` | On by default only for the top-level project. |
+| `CYCLEMETER_BUILD_BENCHMARKS`, `CYCLEMETER_BUILD_EXAMPLES` | On by default only for the top-level project. Examples include basic usage, custom events and, when enabled, compiler instrumentation. |
 | `CYCLEMETER_BUILD_LLVM_PASS` | Off by default. Build the [function instrumentation pass](docs/compiler-instrumentation.md) with matching Clang and shared LLVM 20 or 21. |
 | `CYCLEMETER_INSTALL` | Generate install rules; on by default only when top-level. |
 
@@ -1352,7 +1443,7 @@ locally, use
 - the portable fallback without counters,
 - a shared library,
 - the formatting check,
-- an installed package used by another project, and the library added as a subdirectory of a C++23 project.
+- an installed package used by another project, and the library added as a subdirectory of a C++23 project with marks enabled and disabled.
 
 ## Security
 
@@ -1372,7 +1463,7 @@ compiler/             optional LLVM function instrumentation pass
 src/                  measuring, per-thread recording, statistics, report writers
 src/perf_events/      counters through Linux perf_event_open and RDPMC
 src/portable/         stand-in where no counters can be read
-tools/                paired Linux runner and JSON regression comparisons
+tools/                paired Linux runner, JSON comparisons, counter probe and doctor CLI
 tests/                unit tests
 benchmarks/           what the instrument costs and how well it reproduces a known workload
 examples/             basic usage, and choosing events

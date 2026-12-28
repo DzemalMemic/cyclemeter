@@ -2,6 +2,8 @@
 
 namespace cyclemeter
 {
+/// Translate the public event enum to stable report keys, returning an explicit unknown label for an
+/// unrecognized value.
 std::string_view name_of(HardwareEvent event) noexcept
 {
     switch (event)

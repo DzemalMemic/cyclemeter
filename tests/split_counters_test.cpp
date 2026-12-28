@@ -20,6 +20,8 @@ namespace cyclemeter::test
 {
 namespace
 {
+/// Helper constructing Options that request split user and kernel counters covering cycles and instructions
+/// for the split-counters tests.
 Options split_options()
 {
     Options options;
@@ -28,6 +30,8 @@ Options split_options()
     return options;
 }
 
+// Reject mixed combined and split kernel counting, repeated events within the kernel list and requests that
+// exceed the shared slot limit.
 TEST(SplitCountersTest, RejectsAmbiguousModesAndChecksTheSharedSlotBudget)
 {
     Options options = split_options();
@@ -44,6 +48,8 @@ TEST(SplitCountersTest, RejectsAmbiguousModesAndChecksTheSharedSlotBudget)
 }
 
 #ifdef CYCLEMETER_TEST_PERF_ATTRIBUTES
+// Try each prefix of one to four default events. Swap the first two when possible to vary the group
+// leader. Compare RDPMC snapshots around a spin and verify unused slots stay zero.
 TEST(SplitCountersTest, UserSpaceSnapshotsPreserveSelectedSlotsAndClearUnusedOnes)
 {
     for (std::size_t size = 1; size <= 4; ++size)
@@ -74,6 +80,9 @@ TEST(SplitCountersTest, UserSpaceSnapshotsPreserveSelectedSlotsAndClearUnusedOne
     }
 }
 
+// Spawns a worker pinned successively to two allowed CPUs inside a measurement and confirms the migration
+// is reported as an observation, a migration, an interruption and a discard, keeping the latency out of
+// latency_ns but visible in all_latency_ns.
 TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
 {
     cpu_set_t allowed;
@@ -82,10 +91,14 @@ TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
     configure(split_options());
     reset();
     Region& block = region("migration");
+    // Move the worker between two allowed CPUs inside the scope to exercise migration diagnostics and
+    // the discard policy.
     std::thread worker(
         [&]
         {
             std::size_t cpu = 0;
+            // Advance through allowed CPUs and pin the worker to the next one so the measured scope crosses
+            // a CPU boundary.
             const auto pin_next = [&]
             {
                 while (cpu < CPU_SETSIZE && !CPU_ISSET(cpu, &allowed))
@@ -112,6 +125,8 @@ TEST(SplitCountersTest, MigrationBetweenTwoAllowedCpusIsReportedAndDiscarded)
     EXPECT_EQ(report.all_latency_ns.samples, 1U);
 }
 
+// Verifies perf_attributes for ref_cycles emits the hardware type and PERF_COUNT_HW_REF_CPU_CYCLES config
+// with user-only filters set and the pinned flag cleared.
 TEST(SplitCountersTest, ReferenceCyclesAreDistinctAndHaveTheRequestedScope)
 {
     const auto attr = detail::perf_attributes(HardwareEvent::ref_cycles, false, detail::PerfScope::user_only);
@@ -122,6 +137,8 @@ TEST(SplitCountersTest, ReferenceCyclesAreDistinctAndHaveTheRequestedScope)
     EXPECT_FALSE(attr.pinned);
 }
 
+// perf_attributes emits independent exclude_user and exclude_kernel filters for user_only, kernel_only and
+// combined scopes while keeping the config identical and pinning only the user scope.
 TEST(SplitCountersTest, LinuxEventsUseIndependentPrivilegeFiltersInTheSameGroup)
 {
     using detail::PerfScope;
@@ -141,6 +158,9 @@ TEST(SplitCountersTest, LinuxEventsUseIndependentPrivilegeFiltersInTheSameGroup)
 }
 #endif
 
+// Running a short measurement with split counters writes both event and kernel_event summaries into the
+// region and the worker counter profile, and the JSON exposes kernel_cycles and counter_eligible_samples
+// even when the kernel counters were not actually enabled.
 TEST(SplitCountersTest, ReportsExplicitKernelEventsEvenWhenUnavailable)
 {
     configure(split_options());
@@ -167,6 +187,9 @@ TEST(SplitCountersTest, ReportsExplicitKernelEventsEvenWhenUnavailable)
 }
 
 #if defined(__linux__)
+// Making real system calls inside a measured scope must produce instruction counts in the kernel-scope
+// summary that exceed the user-scope minimum, with matched sample counts, or skip if the platform cannot
+// provide both.
 TEST(SplitCountersTest, CountsSystemCallsInTheIndependentKernelScope)
 {
     configure(split_options());

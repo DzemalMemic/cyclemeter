@@ -33,15 +33,31 @@ public:
     /// The calling thread's context if it has one; never creates it.
     static ThreadContext* of_calling_thread() noexcept { return t_current; }
 
+    /// Construct this worker from the registry's fixed event layout and current sample generation.
     ThreadContext();
+    /// Retire the thread-local context and retain its current-generation statistics when the worker exits.
     ~ThreadContext();
 
+    /// Prohibit copying because only the registered owner may publish to this worker's tables.
     ThreadContext(const ThreadContext&) = delete;
+    /// Keep the registered worker identity and counter ownership fixed for the lifetime of this thread.
     ThreadContext& operator=(const ThreadContext&) = delete;
 
+    /// Follow pending resets and allocate this worker's region storage without consuming a sampling
+    /// decision.
+    void prepare_region(const Region& region) noexcept
+    {
+        follow_resets();
+        samples_for(region);
+    }
+
+    /// Give the owning capture path access to the group whose read cost was calibrated for this thread.
     CounterGroup& counters() noexcept { return m_counters; }
+    /// Let reporting code inspect the worker's access and slot availability without taking a new sample.
     const CounterGroup& counters() const noexcept { return m_counters; }
 
+    /// Advance the ordinary per-thread countdown. Return a skip marker or draw the next gap and take the
+    /// opening readings.
     CYCLEMETER_ALWAYS_INLINE Measurement begin() noexcept
     {
         follow_sampling_interval();
@@ -57,6 +73,8 @@ public:
         return start_measurement();
     }
 
+    /// Keep a countdown on this worker's region, replacing it when the override changes without consuming
+    /// the global countdown.
     Measurement begin_sampled(const Region& region, std::uint32_t interval) noexcept
     {
         auto& samples = samples_for(region);
@@ -76,7 +94,8 @@ public:
         return start_measurement();
     }
 
-    /// `timestamp` is the reading taken right after the block.
+    /// Finish the counter window, compensate nested instrumentation and publish the sample before charging
+    /// enclosing scopes for exit work. Pass the timestamp taken immediately after the measured block.
     void end(const Region& region, const Measurement& begin, std::uint64_t timestamp,
              unsigned operations) noexcept
     {
@@ -120,6 +139,8 @@ public:
     /// It runs inside a fork handler, where nothing could catch an exception.
     void continue_in_forked_child(const CountingChoice& counting) noexcept;
 
+    /// Package this worker's access method, effective scope and calibrated overhead for the first-worker
+    /// environment summary.
     InstrumentProfile instrument_profile() const noexcept
     {
         return {m_counters.access(), m_counters.counts_kernel(), m_instrument_cost};
@@ -135,6 +156,8 @@ private:
     friend class cyclemeter::DeferredRecorder;
     friend class Registry;
 
+    /// Save nesting totals and disturbances before capture so exit can identify overhead introduced by
+    /// other measurements.
     CYCLEMETER_ALWAYS_INLINE Measurement start_measurement() noexcept
     {
         Measurement measurement;
@@ -152,9 +175,15 @@ private:
         return measurement;
     }
 
+    /// Build the counter group and slot indices from one frozen choice to keep this worker compatible with
+    /// the registry.
     explicit ThreadContext(const CountingChoice& counting);
 
+    /// Create and calibrate a worker on first use, returning null during late thread-local teardown to
+    /// avoid resurrecting it.
     static ThreadContext* create_for_calling_thread();
+    /// Merge matching tables and return a worker profile with its own coverage so partial event access
+    /// remains visible.
     WorkerCounterReport merge_for_report(const EventList& events, std::uint64_t generation,
                                          const std::deque<Region>& regions, SamplesByRegion& totals) const;
 
@@ -171,15 +200,15 @@ private:
         }
     }
 
-    /// How many of the next executions to leave unmeasured: a random number that averages one less than
-    /// the sampling interval, so that a regular pattern of calls cannot fall in step with the sampling.
-    /// Without a branch, so that a measured begin/end pair costs the same whether or not sampling is on.
+    /// Draw a gap near a mean of one_in - 1 to reduce alignment with periodic workloads. Scale the top
+    /// 31 random bits into the allowed range without a branch. Rounding can give gaps slightly different
+    /// probabilities.
     std::uint64_t executions_to_skip_next(std::uint64_t one_in) noexcept
     {
         m_random ^= m_random << 13;
         m_random ^= m_random >> 7;
         m_random ^= m_random << 17;
-        const std::uint64_t choices = 2 * one_in - 1;  // 0 .. 2 * (one_in - 1), all equally likely
+        const std::uint64_t choices = 2 * one_in - 1;  // upper bound on the gap is 2 * (one_in - 1)
         return ((m_random >> 33) * choices) >> 31;
     }
 
@@ -212,6 +241,8 @@ private:
         return (pairs * cost_of_calibrated_pairs + kCalibratedSkippedPairs / 2) / kCalibratedSkippedPairs;
     }
 
+    /// Follow resets and resolve storage before applying the current interruption policy to an ordinary
+    /// observation.
     void record(const Region& region, Sample sample) noexcept
     {
         follow_resets();
@@ -219,12 +250,25 @@ private:
         publish(samples_for(region), sample, m_registry.discards_interrupted_samples());
     }
 
+    /// Subtract the worker's own empty-window cost with a zero floor, then publish the corrected sample and
+    /// diagnostics together.
     void publish(RegionSamples& samples, Sample sample, bool discard_interrupted) noexcept
     {
         sample.latency_ticks = saturating_subtract(sample.latency_ticks, m_instrument_cost.latency_ticks);
-        for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
+        // Correct only active counters on the common dense two-event path.
+        const auto correct = [&](std::size_t slot)
+        {
             sample.counters[slot] =
                 saturating_subtract(sample.counters[slot], m_instrument_cost.counters[slot]);
+        };
+        if (sample.counted_slots == (bit_of(0) | bit_of(1)))
+        {
+            correct(0);
+            correct(1);
+        }
+        else if (sample.counted_slots != kNoSlots)
+            for (std::size_t slot = 0; slot < kMaxHardwareEvents; ++slot)
+                correct(slot);
         samples.record(sample, m_cycles_slot, m_kernel_cycles_slot, discard_interrupted);
     }
 
@@ -236,6 +280,8 @@ private:
             start_generation(generation);
     }
 
+    /// Use the stable region index for a fast lookup, allocating the worker's table only on its first
+    /// access.
     RegionSamples& samples_for(const Region& region) noexcept
     {
         const std::size_t index = region.index();
@@ -244,10 +290,18 @@ private:
         return add_samples_for(region);
     }
 
+    /// Allocate and register a worker-owned region table while flagging setup inside any enclosing
+    /// measurement.
     RegionSamples& add_samples_for(const Region& region);
+    /// Clear old observations on their owning thread and announce the new generation only after all tables
+    /// are ready.
     void start_generation(std::uint64_t generation) noexcept;
 
+    /// Calibrate this worker's empty and nested overhead through the public measurement path before
+    /// exposing its profile.
     void measure_instrument_cost();
+    /// Measure complete calibration rounds within one generation to estimate a separate minimum for each
+    /// observation field.
     template <typename Round>
     InstrumentCost smallest_result_of(Region& region, int rounds, Round&& round);
 
@@ -279,8 +333,9 @@ private:
     std::uint64_t m_random;
 
     std::uint32_t m_disturbances = 0;
-    std::uint32_t m_disturbance_that_reopened_counters =
-        0;  // measurements begun before it read other counters
+    // Value of m_disturbances at the last counter reopen. A measurement that started
+    // earlier cannot subtract the old counter readings from the new ones.
+    std::uint32_t m_disturbance_that_reopened_counters = 0;
 
     SamplesByRegion m_samples;
     std::atomic<std::uint64_t> m_samples_generation;

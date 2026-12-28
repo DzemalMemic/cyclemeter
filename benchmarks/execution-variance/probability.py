@@ -7,6 +7,8 @@ from compare_reports import median_interval
 from experiment import FAMILY
 
 
+# Precomputes cumulative binomial coefficient sums for n so probability can count how many sign
+# patterns place a given number of negatives at or below each threshold.
 @lru_cache(None)
 def cdf_counts(n):
     seq = [0]
@@ -18,6 +20,8 @@ def cdf_counts(n):
     return seq
 
 
+# Returns the one-based lower rank index of the family-adjusted median interval for n items, cached
+# so probability can reuse it across calls.
 @lru_cache(None)
 def rank(n):
     return median_interval(list(range(n)), FAMILY)[0] + 1
@@ -40,6 +44,8 @@ def probability(n, small, zeros):
     return hits / (1 << (small + large))
 
 
+# Sorts absolute log shifts, reports the probability that small values could jointly satisfy the A/A
+# and shift conditions, and binary-searches the largest magnitude still meeting the 0.9 threshold.
 def analyze(values):
     logs = sorted(abs(math.log1p(x / 100)) for x in values)
     n = len(logs)

@@ -27,17 +27,21 @@ struct PerfEvent
     std::uint64_t config;
 };
 
+/// Pair a generic hardware ID with the Linux hardware event type for perf_event_open.
 constexpr PerfEvent generic(std::uint64_t hardware_event) noexcept
 {
     return {PERF_TYPE_HARDWARE, hardware_event};
 }
 
+/// Encode cache level, read operation and miss result into the perf configuration for a cache or TLB
+/// request.
 constexpr PerfEvent read_misses_of(std::uint64_t cache) noexcept
 {
     return {PERF_TYPE_HW_CACHE,
             cache | (PERF_COUNT_HW_CACHE_OP_READ << 8) | (PERF_COUNT_HW_CACHE_RESULT_MISS << 16)};
 }
 
+/// Translate each public event into the type and configuration expected by Linux before opening a slot.
 constexpr PerfEvent perf_event_of(HardwareEvent event) noexcept
 {
     switch (event)
@@ -70,6 +74,7 @@ constexpr PerfEvent perf_event_of(HardwareEvent event) noexcept
     return generic(PERF_COUNT_HW_CPU_CYCLES);
 }
 
+/// Open one event for this thread on any CPU and join the existing group when a leader is available.
 int open_counter(HardwareEvent event, int group_leader, PerfScope scope) noexcept
 {
     perf_event_attr attributes = perf_attributes(event, group_leader == kNoGroupLeader, scope);
@@ -79,6 +84,7 @@ int open_counter(HardwareEvent event, int group_leader, PerfScope scope) noexcep
                                       PERF_FLAG_FD_CLOEXEC));
 }
 
+/// Ask the host for its page size so metadata mapping and unmapping use the same extent.
 std::size_t page_size() noexcept { return static_cast<std::size_t>(::sysconf(_SC_PAGESIZE)); }
 
 /// The page through which the kernel publishes a counter's state; null when it cannot be mapped.
@@ -101,6 +107,8 @@ std::optional<CounterAccess> access_requested_by_environment() noexcept
     return std::nullopt;
 }
 
+/// Time eight reads and keep the minimum to compare access costs with less influence from occasional
+/// delays.
 template <typename Reading>
 std::uint64_t fastest_run_of(Reading&& reading) noexcept
 {
@@ -115,6 +123,8 @@ std::uint64_t fastest_run_of(Reading&& reading) noexcept
 }
 }  // namespace
 
+/// Request grouped values and coverage times, pin the leader and exclude execution modes outside this
+/// slot's scope.
 perf_event_attr perf_attributes(HardwareEvent event, bool group_leader, PerfScope scope) noexcept
 {
     const PerfEvent perf_event = perf_event_of(event);
@@ -132,10 +142,14 @@ perf_event_attr perf_attributes(HardwareEvent event, bool group_leader, PerfScop
     return attributes;
 }
 
+/// Acquire this thread's event group and select its read method before instrument calibration.
 CounterGroup::CounterGroup(const CountingChoice& choice) noexcept { open(choice); }
 
+/// Unmap metadata and close every owned descriptor so worker teardown releases the PMU resources.
 CounterGroup::~CounterGroup() { close_counters(); }
 
+/// Try the requested scopes, recover supported primary events when possible, then choose a readable backend
+/// for this group.
 void CounterGroup::open(const CountingChoice& choice) noexcept
 {
     m_counts_kernel = choice.includes_kernel;
@@ -174,6 +188,8 @@ void CounterGroup::open(const CountingChoice& choice) noexcept
         m_access = CounterAccess::user_space;
 }
 
+/// Close inherited descriptors and forget page pointers without dereferencing mappings that belong to the
+/// parent process.
 void CounterGroup::abandon_after_fork() noexcept
 {
     for (Counter& counter : m_counters)
@@ -185,8 +201,11 @@ void CounterGroup::abandon_after_fork() noexcept
     forget_counters();
 }
 
+/// Apply the original counting choice to a fresh child group after inherited handles have been abandoned.
 void CounterGroup::reopen(const CountingChoice& choice) noexcept { open(choice); }
 
+/// Open events in order, retaining original slot indices across missing events. Require a leader page for
+/// scheduling diagnostics.
 void CounterGroup::open_counters(const EventList& events, bool open_kernel_only) noexcept
 {
     for (std::size_t slot = 0; slot < events.size(); ++slot)
@@ -223,6 +242,8 @@ void CounterGroup::open_counters(const EventList& events, bool open_kernel_only)
     }
 }
 
+/// Release every successfully acquired mapping and descriptor, including those obtained before a partial
+/// setup failure.
 void CounterGroup::close_counters() noexcept
 {
     for (Counter& counter : m_counters)
@@ -236,6 +257,8 @@ void CounterGroup::close_counters() noexcept
     forget_counters();
 }
 
+/// Clear group membership and leader references before marking access unavailable, leaving no stale
+/// scheduling source.
 void CounterGroup::forget_counters() noexcept
 {
     m_opened_count = 0;
@@ -244,6 +267,8 @@ void CounterGroup::forget_counters() noexcept
     give_up();
 }
 
+/// Require x86-64 and a mapped page advertising direct access for every opened slot before attempting
+/// RDPMC.
 bool CounterGroup::can_read_in_user_space() const noexcept
 {
 #if CYCLEMETER_X86_64
@@ -259,18 +284,24 @@ bool CounterGroup::can_read_in_user_space() const noexcept
 #endif
 }
 
+/// Compare the fastest direct and grouped reads. Require every direct attempt to succeed before preferring
+/// user space.
 bool CounterGroup::user_space_reads_are_faster() noexcept
 {
     // A hypervisor may trap RDPMC, which makes it slower than the system call it is meant to avoid.
     CounterValues values{};
     std::uint64_t time_gap = 0;
     bool user_space_works = true;
+    // Time repeated user-space reads and remember any failure so a fast but unusable path cannot win.
     const std::uint64_t in_user_space =
         fastest_run_of([&] { user_space_works &= read_in_user_space(values, time_gap); });
+    // Time the system-call read on the same buffers to establish a comparison for user-space access.
     const std::uint64_t with_system_call = fastest_run_of([&] { read_with_system_call(values, time_gap); });
     return user_space_works && in_user_space < with_system_call;
 }
 
+/// Retry an interrupted group read, validate record size and timing, then restore sparse slot order and the
+/// cumulative coverage gap.
 bool CounterGroup::read_with_system_call(CounterValues& values, std::uint64_t& time_gap) noexcept
 {
     values = {};
@@ -307,6 +338,8 @@ bool CounterGroup::read_with_system_call(CounterValues& values, std::uint64_t& t
     return true;
 }
 
+/// Mark access and active slots unavailable after a permanent read failure so future samples can still
+/// report elapsed time.
 void CounterGroup::give_up() noexcept
 {
     m_access = CounterAccess::unavailable;

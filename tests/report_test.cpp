@@ -8,9 +8,11 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <clocale>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -19,15 +21,86 @@ namespace cyclemeter::test
 {
 namespace
 {
+// Constructor must reject a zero interval, then polling only returns a report when the interval has elapsed
+// since the last due time, and polling does not clear accumulated worker samples.
+TEST(PeriodicReporterTest, ReportsOnlyWhenDueAndDoesNotResetWorkers)
+{
+    using namespace std::chrono_literals;
+    EXPECT_THROW(PeriodicReporter(0s), std::invalid_argument);
+    PeriodicReporter reporter(5s);
+    const PeriodicReporter::Clock::time_point start{};
+    reset();
+    measure_spin("monitor", 8, 10);
+    ASSERT_TRUE(reporter.poll(start));
+    EXPECT_FALSE(reporter.poll(start + 4999ms));
+    measure_spin("monitor", 8, 2);
+    ASSERT_TRUE(reporter.poll(start + 5s));
+    EXPECT_EQ(executions_of(measured("monitor")), 12U);
+    EXPECT_TRUE(reporter.poll(start + 30s));
+    EXPECT_FALSE(reporter.poll(start + 30s));
+    EXPECT_FALSE(reporter.poll(start));
+}
+
+// Interval one selects every call. Capacity four leaves four samples pending because each subsequent
+// start publishes only the oldest. The first poll sees 15 - 4 = 11 samples. Destruction on the worker
+// flushes the last four before the final poll.
+TEST(PeriodicReporterTest, OnlyPublishedWorkerSamplesAppearBeforeTheFinalFlush)
+{
+    using namespace std::chrono_literals;
+    reset();
+    auto& block = region("monitor.worker");
+    std::atomic<bool> ready{false};
+    std::atomic<bool> done{false};
+    // Queue fifteen observations with capacity four and keep the worker alive until the first poll.
+    // Its exit then flushes the pending tail.
+    std::thread worker(
+        [&]
+        {
+            DeferredRecorder recorder(block, 1U, 4U);
+            for (int i = 0; i < 15; ++i)
+                // Perform the same small CPU workload for every pending entry to keep attention on
+                // publication timing.
+                recorder.measure([] { spin(10); });
+            ready = true;
+            while (!done.load())
+                std::this_thread::yield();
+        });
+    while (!ready.load())
+        std::this_thread::yield();
+    PeriodicReporter reporter(1s);
+    const PeriodicReporter::Clock::time_point start{};
+    const auto during = reporter.poll(start);
+    done = true;
+    worker.join();
+    const auto after = reporter.poll(start + 1s);
+    // Sum eligible and discarded observations for the worker so snapshots can be compared before and after
+    // the thread exits.
+    const auto count = [](const Report& snapshot)
+    {
+        for (const auto& row : snapshot.regions)
+            if (row.name == "monitor.worker")
+                return row.counter_eligible_samples + row.discarded_samples;
+        return std::uint64_t{0};
+    };
+    ASSERT_TRUE(during);
+    ASSERT_TRUE(after);
+    EXPECT_EQ(count(*during), 11U);
+    EXPECT_EQ(count(*after), 15U);
+}
+
+// Two consecutive readings are acceptable for the short window only when their span exceeds the combined
+// midpoint error budget of both brackets.
 TEST(TimestampClockTest, ShortWindowIncludesTheErrorBudgetBoundary)
 {
     using detail::can_use_short_timestamp_window;
     constexpr detail::TimestampReading start{0, 0, 3, 0};
-    // The two odd brackets each have a worst-case midpoint error of 2 ns.
+    // Each 3 ns span allows 2 ns of midpoint error. The threshold is 100001 * (2 + 2) ns.
     EXPECT_TRUE(can_use_short_timestamp_window(start, {400004, 400004, 3, 0}));
     EXPECT_FALSE(can_use_short_timestamp_window(start, {400003, 400003, 3, 0}));
 }
 
+// Require the same known CPU at both endpoints and strictly increasing TSC and system clocks. Reject a
+// CPU change, an unknown CPU or either clock failing to advance.
 TEST(TimestampClockTest, ShortWindowRequiresIncreasingClocksOnTheSameKnownCpu)
 {
     using detail::can_use_short_timestamp_window;
@@ -42,6 +115,8 @@ TEST(TimestampClockTest, ShortWindowRequiresIncreasingClocksOnTheSameKnownCpu)
     EXPECT_FALSE(can_use_short_timestamp_window(start, {9, 200000, 0, 1}));
 }
 
+// A short window is rejected when the pair of timestamps would overflow when summed and rounded, guarding
+// the midpoint arithmetic against wrap-around.
 TEST(TimestampClockTest, ShortWindowRejectsBracketsThatWouldOverflowARoundedSum)
 {
     using detail::can_use_short_timestamp_window;
@@ -50,11 +125,15 @@ TEST(TimestampClockTest, ShortWindowRejectsBracketsThatWouldOverflowARoundedSum)
     EXPECT_FALSE(can_use_short_timestamp_window({0, 0, 0, 0}, {1000000000, 1000000000, max, 0}));
 }
 
+/// Helper that returns true when the given substring occurs anywhere in the text, used by report assertions
+/// for readability.
 bool contains(const std::string& text, const std::string& part)
 {
     return text.find(part) != std::string::npos;
 }
 
+/// Helper that renders a Report through write_text_report into a string so tests can inspect the
+/// human-readable output.
 std::string as_text(const Report& report)
 {
     std::ostringstream out;
@@ -62,6 +141,8 @@ std::string as_text(const Report& report)
     return out.str();
 }
 
+/// Helper that renders a Report through write_json_report into a string so tests can inspect the JSON
+/// output.
 std::string as_json(const Report& report)
 {
     std::ostringstream out;
@@ -69,6 +150,8 @@ std::string as_json(const Report& report)
     return out.str();
 }
 
+/// Builds a Report containing a single region populated with representative latency, cycle and event ranges
+/// plus environment defaults so each formatter test shares the same fixture.
 Report report_with_one_region(const std::string& name)
 {
     RegionReport region;
@@ -124,6 +207,9 @@ bool is_structurally_valid_json(const std::string& json)
     return open.empty() && !in_string;
 }
 
+// Walks RegionReport quality through its tiers by adjusting coverage, interruption count, p90 spread,
+// kernel event coverage and counter read failures, asserting the matching quality label at each step and in
+// the serialised report.
 TEST(ReportTest, QualityChecksCoverageInterruptionsAndSpread)
 {
     Report report;
@@ -156,6 +242,8 @@ TEST(ReportTest, QualityChecksCoverageInterruptionsAndSpread)
     EXPECT_EQ(block.quality(), "incomplete");
 }
 
+// With exact capacity the summariser reports the exact median, MAD, outlier count and bounds, and the
+// report includes the confidence interval and MAD in both JSON and text form.
 TEST(ReportTest, ExactSpreadPreservesSpikesAndScalesTheInterval)
 {
     detail::Distribution data(7);
@@ -175,6 +263,9 @@ TEST(ReportTest, ExactSpreadPreservesSpikesAndScalesTheInterval)
     EXPECT_TRUE(contains(as_text(report), "MAD 2.50"));
 }
 
+// With five identical samples the summary omits a confidence interval, adding a sixth exposes MAD zero and
+// one outlier, and the histogram fallback for a hundred samples yields inexact percentiles with bounds
+// inside sensible limits and null MAD and outliers in JSON.
 TEST(ReportTest, ZeroMadAndHistogramFallbackDoNotHideMissingEvidence)
 {
     detail::Distribution data(6);
@@ -199,6 +290,9 @@ TEST(ReportTest, ZeroMadAndHistogramFallbackDoNotHideMissingEvidence)
     EXPECT_LT(region.latency_ns.median_high, 196);
 }
 
+// An empty second calibration leaves quality incomplete. With 100 samples in each window the larger p90
+// sets a 400-cycle threshold in either order. A median of 399 is below resolution, 400 is stable and an
+// unstable warm-up changes the verdict to noisy.
 TEST(ReportTest, BothCalibrationWindowsAndWarmupConstrainQuality)
 {
     Report report;
@@ -225,6 +319,8 @@ TEST(ReportTest, BothCalibrationWindowsAndWarmupConstrainQuality)
     EXPECT_EQ(diagnostics.minimum_reliable_cycles, 400);
 }
 
+// Confirms that name_of returns stable canonical strings for several HardwareEvent values, since downstream
+// tools depend on these spellings.
 TEST(ReportTest, EventsHaveStableNames)
 {
     EXPECT_EQ(name_of(HardwareEvent::cycles), "cycles");
@@ -233,6 +329,8 @@ TEST(ReportTest, EventsHaveStableNames)
     EXPECT_EQ(name_of(HardwareEvent::data_tlb_misses), "data_tlb_misses");
 }
 
+// RegionReport event lookup returns the summary for requested events and a zero-samples placeholder for
+// events that were not recorded, so callers can safely query any event.
 TEST(ReportTest, RegionAnswersForChosenEventsOnly)
 {
     const RegionReport region = report_with_one_region("lookup").regions.front();
@@ -241,6 +339,9 @@ TEST(ReportTest, RegionAnswersForChosenEventsOnly)
     EXPECT_EQ(region.event(HardwareEvent::cache_misses).samples, 0U);
 }
 
+// The text report must include the region name, group digits with thousands separators for both floating
+// and integral numbers, mention interrupted samples, describe counter access and show the derived clock
+// frequency.
 TEST(ReportTest, TextReportGroupsDigitsAndNamesTheRegion)
 {
     const std::string text = as_text(report_with_one_region("order_validation"));
@@ -253,6 +354,8 @@ TEST(ReportTest, TextReportGroupsDigitsAndNamesTheRegion)
     EXPECT_TRUE(contains(text, "4,000.0 MHz")) << text;
 }
 
+// With cache references and cache misses added, the text report prints instructions per cycle, branch miss
+// ratio relative to branches, and cache miss ratio relative to cache references.
 TEST(ReportTest, TextReportRelatesEventsToEachOther)
 {
     Report report = report_with_one_region("ratios");
@@ -266,6 +369,8 @@ TEST(ReportTest, TextReportRelatesEventsToEachOther)
     EXPECT_TRUE(contains(text, "25.00 % of cache references")) << text;
 }
 
+// When the environment lists all three compensated quantities the text report shows them all, but if only
+// cache misses is selected it hides cycles and instructions and only prints the latency compensation.
 TEST(ReportTest, TextReportNamesTheCompensatedCostOfChosenEventsOnly)
 {
     Report report = report_with_one_region("compensation");
@@ -278,6 +383,8 @@ TEST(ReportTest, TextReportNamesTheCompensatedCostOfChosenEventsOnly)
     EXPECT_TRUE(contains(as_text(report), "compensated   20.0 ns per measurement")) << as_text(report);
 }
 
+// The text report must list events in the environment order cycles then instructions then branches then
+// branch_misses, verified by finding and ordering their line positions.
 TEST(ReportTest, TextReportListsEventsInTheChosenOrder)
 {
     const std::string text = as_text(report_with_one_region("order"));
@@ -293,6 +400,8 @@ TEST(ReportTest, TextReportListsEventsInTheChosenOrder)
     EXPECT_LT(branches, branch_misses);
 }
 
+// When counter access is unavailable and event ranges are empty, the text report says latency only and
+// marks counter-dependent lines as not measured, without emitting per-cycle derived numbers.
 TEST(ReportTest, TextReportSaysWhenCountersWereNotMeasured)
 {
     Report report = report_with_one_region("latency_only");
@@ -308,6 +417,8 @@ TEST(ReportTest, TextReportSaysWhenCountersWereNotMeasured)
     EXPECT_FALSE(contains(text, "per cycle")) << text;
 }
 
+// When invariant_timestamps is false the text report notes the lack of invariance next to the frequency,
+// and the JSON report sets the same flag to false.
 TEST(ReportTest, TextReportWarnsAboutTimestampsThatAreNotInvariant)
 {
     Report report = report_with_one_region("timestamps");
@@ -319,6 +430,8 @@ TEST(ReportTest, TextReportWarnsAboutTimestampsThatAreNotInvariant)
     EXPECT_TRUE(contains(as_json(report), "\"invariant_timestamps\": false"));
 }
 
+// The JSON report produced from the fixture is structurally valid and contains the region name, counter
+// access and representative mean value.
 TEST(ReportTest, JsonReportIsWellFormed)
 {
     const std::string json = as_json(report_with_one_region("order_validation"));
@@ -329,21 +442,28 @@ TEST(ReportTest, JsonReportIsWellFormed)
     EXPECT_TRUE(contains(json, "\"mean\": 1234567.5")) << json;
 }
 
+/// Fixture that saves and restores LC_NUMERIC around each locale-sensitive test so changing locales does
+/// not leak into other tests.
 class NumericLocaleTest : public ::testing::Test
 {
 protected:
+    /// Captures the current LC_NUMERIC value so it can be restored, defaulting to C if the query returns
+    /// null.
     void SetUp() override
     {
         const char* current = std::setlocale(LC_NUMERIC, nullptr);
         previous_locale = current != nullptr ? current : "C";
     }
 
+    /// Restores the previously captured LC_NUMERIC so subsequent tests run under the original locale.
     void TearDown() override { std::setlocale(LC_NUMERIC, previous_locale.c_str()); }
 
 private:
     std::string previous_locale;
 };
 
+// Switches to a comma-decimal locale when available and verifies the JSON report still emits the dot as its
+// decimal separator, skipping the test if no such locale is installed.
 TEST_F(NumericLocaleTest, ReportUsesDotDecimalWhenTheProcessUsesComma)
 {
     if (std::setlocale(LC_NUMERIC, "de_DE.UTF-8") == nullptr &&
@@ -357,6 +477,8 @@ TEST_F(NumericLocaleTest, ReportUsesDotDecimalWhenTheProcessUsesComma)
     EXPECT_TRUE(contains(json, R"("nanoseconds_per_tick": 1.5,)")) << json;
 }
 
+// The JSON report lists events in environment order and emits a well-formed per-event object with samples,
+// minimum and mean values.
 TEST(ReportTest, JsonReportNamesTheEvents)
 {
     const std::string json = as_json(report_with_one_region("events"));
@@ -367,6 +489,8 @@ TEST(ReportTest, JsonReportNamesTheEvents)
     EXPECT_TRUE(contains(json, R"("branch_misses": {"samples": 1000, "minimum": 0, "mean": 5)")) << json;
 }
 
+// A default-constructed Report serialises to valid JSON with an empty regions array, so consumers can parse
+// empty reports safely.
 TEST(ReportTest, JsonReportWithoutRegionsIsWellFormed)
 {
     const std::string json = as_json(Report{});
@@ -375,6 +499,8 @@ TEST(ReportTest, JsonReportWithoutRegionsIsWellFormed)
     EXPECT_TRUE(contains(json, "\"regions\": []")) << json;
 }
 
+// Region names containing quotes, backslashes and newlines are escaped so that the JSON remains
+// structurally valid and includes the exact escape sequence.
 TEST(ReportTest, JsonReportEscapesRegionNames)
 {
     const std::string json = as_json(report_with_one_region("say \"hi\"\\now\n"));
@@ -383,6 +509,8 @@ TEST(ReportTest, JsonReportEscapesRegionNames)
     EXPECT_TRUE(contains(json, R"("say \"hi\"\\now\n")")) << json;
 }
 
+// Registering a region without measuring it keeps it visible in the collected report with zero samples and
+// no interruptions, so callers see registered regions that never ran.
 TEST(ReportTest, CollectedReportListsRegionsThatNeverRan)
 {
     region("report.never_ran");
@@ -393,6 +521,9 @@ TEST(ReportTest, CollectedReportListsRegionsThatNeverRan)
     EXPECT_EQ(never_ran.interrupted_samples, 0U);
 }
 
+// When a child measurement starts inside a parent the parent discards its own sample, but the discarded
+// sample still contributes to all_latency_ns and shows up in interrupted and disturbance counters and in
+// the JSON.
 TEST(ReportTest, DiscardedSamplesStillAppearInAllMeasuredLatency)
 {
     configure(Options{});
@@ -413,20 +544,29 @@ TEST(ReportTest, DiscardedSamplesStillAppearInAllMeasuredLatency)
     EXPECT_TRUE(contains(json, R"("instrument_disturbances": 1)"));
 }
 
+// A short-lived worker thread records samples that survive in environment.worker_counters until reset, with
+// matching worker id, event counts bounded by latency samples, and JSON exposing worker_counters, and reset
+// removes that entry.
 TEST(ReportTest, FinishedWorkersRetainCounterProfilesUntilReset)
 {
     reset();
     const Report before = collect_report();
+    // Record five observations on a worker that exits before collection to test retention of its
+    // profile.
     std::thread([] { measure_spin("report.finished_worker", 10, 5); }).join();
 
     const Report report = collect_report();
     const auto& profiles = report.environment.worker_counters;
     const auto& earlier_profiles = before.environment.worker_counters;
     ASSERT_EQ(profiles.size(), earlier_profiles.size() + 1);
+    // Select the worker absent from the earlier snapshot so the newly finished worker can be checked
+    // independently.
     const auto finished = std::find_if(
         profiles.begin(), profiles.end(),
         [&](const auto& profile)
         {
+            // Compare worker identifiers to exclude profiles that were present before this worker
+            // started.
             return std::none_of(earlier_profiles.begin(), earlier_profiles.end(),
                                 [&](const auto& earlier) { return profile.worker_id == earlier.worker_id; });
         });
@@ -443,6 +583,8 @@ TEST(ReportTest, FinishedWorkersRetainCounterProfilesUntilReset)
         EXPECT_NE(profile.worker_id, finished->worker_id);
 }
 
+// A measurement that ends with a timestamp earlier than the start increments invalid_timestamps and leaves
+// both latency_ns and all_latency_ns empty so corrupt readings do not contaminate the distributions.
 TEST(ReportTest, ABackwardsTimestampCannotPolluteEitherLatencyDistribution)
 {
     Region& target = region("report.invalid_timestamp");
@@ -456,6 +598,8 @@ TEST(ReportTest, ABackwardsTimestampCannotPolluteEitherLatencyDistribution)
     EXPECT_EQ(report.all_latency_ns.samples, 0U);
 }
 
+// Running a short measurement populates the environment with a non-empty timestamp source, positive
+// nanoseconds per tick, default options and a measure_one_in value of one.
 TEST(ReportTest, CollectedReportDescribesTheEnvironment)
 {
     measure_spin("report.environment", 10, 10);
@@ -471,6 +615,8 @@ TEST(ReportTest, CollectedReportDescribesTheEnvironment)
     EXPECT_EQ(environment.measure_one_in, 1U);
 }
 
+// Modes string reflects counter access and kernel mode state, reporting user mode only, the kernel refusal
+// when requested but not granted, and user and kernel mode when both apply, with matching JSON flags.
 TEST(ReportTest, ReportsSayWhatTheCountersCover)
 {
     Report report = report_with_one_region("modes");
@@ -486,6 +632,8 @@ TEST(ReportTest, ReportsSayWhatTheCountersCover)
     EXPECT_TRUE(contains(as_json(report), "\"kernel_mode_counted\": true"));
 }
 
+// When counter access is unavailable the text report must not describe modes even if kernel mode was
+// requested, since no counters were actually read.
 TEST(ReportTest, TextReportSaysNothingAboutModesWithoutCounters)
 {
     Report report = report_with_one_region("no counters");
@@ -495,6 +643,8 @@ TEST(ReportTest, TextReportSaysNothingAboutModesWithoutCounters)
     EXPECT_TRUE(contains(as_text(report), "unavailable, latency only\n")) << as_text(report);
 }
 
+// Sampling-related lines and JSON fields appear only when measure_one_in is greater than one, and skipped
+// executions are then printed in text and JSON.
 TEST(ReportTest, ReportsMentionSamplingOnlyWhenItIsOn)
 {
     Report report = report_with_one_region("hot path");
@@ -514,6 +664,8 @@ TEST(ReportTest, ReportsMentionSamplingOnlyWhenItIsOn)
     EXPECT_TRUE(contains(as_json(report), "\"skipped_executions\": 999000"));
 }
 
+// The text report prints the number of measured threads with thousand separators, and additionally mentions
+// threads without hardware counters when that count is nonzero, matching JSON fields.
 TEST(ReportTest, TextReportSaysHowManyThreadsHadNoCounters)
 {
     Report report = report_with_one_region("threads");

@@ -120,15 +120,26 @@ python3 docs/benchmarks/rdpmc-sampling/plot.py
 ```
 
 The plot reads the checked-in timing CSV files and requires Matplotlib. The sampling
-executable emits the columns following `mode` in the runtime CSV. Linux measurements
+executable emits the columns following `mode` in the runtime CSV. These are mean nanoseconds per tick, millions of ticks per second, p99 and p99.9 in nanoseconds, counts of measured, skipped and discarded calls, and the final xorshift state (`checksum`). Compare that last value across modes to check that the same work ran. Supply the round and mode labels when saving a row. Linux measurements
 require RDPMC for instrumented modes. The additional native Linux x86-64 target
 `cyclemeter_rdpmc_overhead` takes an event count of 1, 2 or 4. It reports the event
 count, paired clock reads, two counter snapshots, complete capture, recording and
 end-to-end pair times in ns, followed by valid cycles samples, discards and median
 compensated empty cycles. These timed loops overlap in what they measure. Adding
 the component times would count some work twice. The driver exits with code 2 if
-the requested RDPMC group is unavailable or if the full pair reports failed reads
-or gaps in counter coverage.
+the event count is invalid, the requested RDPMC group is unavailable, or the
+full pair has no valid cycle samples, a failed read or a counter coverage gap.
+
+Run the additional target from the repository root with a native Linux x86-64 build.
+A portable build does not define this target.
+
+```sh
+cmake --build build --target cyclemeter_rdpmc_overhead
+for events in 1 2 4
+do
+    build/benchmarks/cyclemeter_rdpmc_overhead "$events" || exit "$?"
+done
+```
 
 ## Six-tool comparison
 

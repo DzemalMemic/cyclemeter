@@ -18,12 +18,16 @@ namespace
 {
 constexpr int kThreads = 4;
 
+/// Busy-waits in short sleeps until the atomic counter reaches `expected`, used by threads tests to
+/// synchronise phases without condition variables.
 void wait_until(const std::atomic<int>& counter, int expected)
 {
     while (counter.load() < expected)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
+// Four threads measure, pause, and then exit, and the report shows the combined sample count both while the
+// threads are still alive and after they have joined.
 TEST(ThreadsTest, SamplesOfRunningAndFinishedThreadsAreCombined)
 {
     constexpr int kSamplesPerThread = 1000;
@@ -34,6 +38,8 @@ TEST(ThreadsTest, SamplesOfRunningAndFinishedThreadsAreCombined)
     std::vector<std::thread> threads;
     for (int thread = 0; thread < kThreads; ++thread)
     {
+        // Measure a shared region and wait for permission to exit so the report can inspect attached
+        // workers.
         threads.emplace_back(
             [&]
             {
@@ -56,6 +62,8 @@ TEST(ThreadsTest, SamplesOfRunningAndFinishedThreadsAreCombined)
     EXPECT_EQ(after_threads_finished, std::uint64_t{kThreads} * kSamplesPerThread);
 }
 
+// Collect successive reports while workers record the same region and check that its execution count does
+// not go backwards.
 TEST(ThreadsTest, ReportsCanBeCollectedWhileThreadsMeasure)
 {
     reset();
@@ -65,6 +73,8 @@ TEST(ThreadsTest, ReportsCanBeCollectedWhileThreadsMeasure)
     std::vector<std::thread> threads;
     for (int thread = 0; thread < kThreads; ++thread)
     {
+        // Keep producing samples while the reader collects reports to test live aggregation under
+        // concurrent updates.
         threads.emplace_back(
             [&]
             {
@@ -89,11 +99,15 @@ TEST(ThreadsTest, ReportsCanBeCollectedWhileThreadsMeasure)
     EXPECT_GE(executions_of(measured("threads.busy")), previous);
 }
 
+// Calling reset while a worker thread is still alive clears its previously recorded samples, and subsequent
+// measurements in the same thread are counted from zero.
 TEST(ThreadsTest, ResetAlsoForgetsSamplesOfThreadsThatKeepRunning)
 {
     reset();
     std::atomic<int> phase{0};
 
+    // Synchronize two bursts across a reset so the reader can check the old and new generations
+    // separately.
     std::thread worker(
         [&]
         {
@@ -121,16 +135,24 @@ TEST(ThreadsTest, ResetAlsoForgetsSamplesOfThreadsThatKeepRunning)
     EXPECT_EQ(executions_of(measured("threads.reset")), 7U);
 }
 
+/// Helper whose destructor measures a region, used to simulate measurements that occur during thread-local
+/// teardown after the thread's measurement context is gone.
 struct MeasuresWhenDestroyed
 {
+    /// Records one short measurement in the `threads.during_teardown` region at the moment the thread-local
+    /// instance is destroyed, driving the dropped-after-teardown scenario tested above.
     ~MeasuresWhenDestroyed() { measure_spin("threads.during_teardown", 1, 1); }
 };
 
+// A measurement issued from a thread-local destructor that runs after the measurement context is torn down
+// is silently dropped, while the earlier normal measurement is retained.
 TEST(ThreadsTest, MeasurementDuringThreadTeardownIsDropped)
 {
     reset();
     region("threads.during_teardown");
 
+    // Construct the thread-local teardown probe before using Cyclemeter so its destructor runs after
+    // the worker context is gone.
     std::thread(
         []
         {
@@ -145,6 +167,9 @@ TEST(ThreadsTest, MeasurementDuringThreadTeardownIsDropped)
     EXPECT_EQ(executions_of(measured("threads.during_teardown")), 0U);
 }
 
+// Closing the nested measurement makes this worker clear its old tables before the outer scope ends.
+// That disturbance marks the outer sample as interrupted and the default filter excludes it from
+// latency_ns.
 TEST(ThreadsTest, ResetInsideABlockLeavesThatSampleOut)
 {
     reset();
@@ -164,12 +189,16 @@ TEST(ThreadsTest, ResetInsideABlockLeavesThatSampleOut)
     EXPECT_EQ(disturbed.latency_ns.samples, 0U);
 }
 
+// Look up the same name concurrently and compare the returned addresses to catch registration of duplicate
+// regions.
 TEST(ThreadsTest, ConcurrentLookupsAgreeOnOneRegion)
 {
     std::vector<Region*> found(kThreads, nullptr);
 
     std::vector<std::thread> threads;
     for (int thread = 0; thread < kThreads; ++thread)
+        // Store each lookup in the worker's own slot so the test can compare region identity across
+        // threads.
         threads.emplace_back([&found, thread]
                              { found[static_cast<std::size_t>(thread)] = &region("threads.lookup"); });
     for (std::thread& thread : threads)
@@ -179,12 +208,15 @@ TEST(ThreadsTest, ConcurrentLookupsAgreeOnOneRegion)
         EXPECT_EQ(region_found, found.front());
 }
 
+// After four threads each measure once and exit, the environment's measured_threads counter grows by
+// exactly four, confirming the report counts every measuring thread.
 TEST(ThreadsTest, ReportCountsTheThreadsThatMeasured)
 {
     const std::uint64_t before = collect_report().environment.measured_threads;
 
     std::vector<std::thread> threads;
     for (int thread = 0; thread < kThreads; ++thread)
+        // Register a single sample from a worker that exits before thread totals are inspected.
         threads.emplace_back([] { measure_spin("threads.counted", 10, 1); });
     for (std::thread& thread : threads)
         thread.join();
@@ -192,6 +224,9 @@ TEST(ThreadsTest, ReportCountsTheThreadsThatMeasured)
     EXPECT_EQ(collect_report().environment.measured_threads, before + kThreads);
 }
 
+// 200 threads simultaneously measuring five samples contribute 1000 executions and are all counted in
+// measured_threads, and when every thread could open counters the instruction sample count matches the
+// latency sample count.
 TEST(ThreadsTest, ManyThreadsCanMeasureAtTheSameTime)
 {
     constexpr int kManyThreads = 200;
@@ -204,6 +239,8 @@ TEST(ThreadsTest, ManyThreadsCanMeasureAtTheSameTime)
     std::vector<std::thread> threads;
     for (int thread = 0; thread < kManyThreads; ++thread)
     {
+        // Hold each worker alive after the planned burst so collection can inspect all contributors
+        // before detachment.
         threads.emplace_back(
             [&]
             {
@@ -232,12 +269,16 @@ TEST(ThreadsTest, ManyThreadsCanMeasureAtTheSameTime)
     }
 }
 
+// A thread that drops its file descriptor limit to zero before measuring still records latency samples but
+// no counter samples, and the environment's threads_without_counters counter increases by one.
 TEST(ThreadsTest, ThreadThatCannotOpenCountersIsReported)
 {
     SKIP_WITHOUT_HARDWARE_COUNTERS();
     reset();
     const std::uint64_t before = collect_report().environment.threads_without_counters;
 
+    // Temporarily lower the file descriptor limit during first use to exercise reporting for a worker
+    // unable to open hardware counters.
     std::thread(
         []
         {

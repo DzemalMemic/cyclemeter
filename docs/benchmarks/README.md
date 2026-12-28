@@ -1,7 +1,18 @@
 # Benchmark data
 
-[Adaptive A/B windows and deferred recording](adaptive-windows/README.md) includes the
-latest Cyclemeter-only measurements and links to a separate
+[How the estimators work](../short-operations.md) explains batch costs and adaptive A/A calibration.
+The [measurement guide](../measurement-guide.md) connects the experiments to the library and CLI.
+
+[Branch misses and pair preparation](execution-variance/paired/README.md) compares three
+four-counter variants on the same branch and memory workloads. The [warm-up study](execution-variance/residency/README.md)
+isolates the effect of delaying validation. [Two-event tuning](tuning/README.md)
+covers the separate adaptive-window protocol and QuickSort controls.
+
+[Measurement quality](quality/README.md) covers the two-event path, sampled ticks,
+QuickSort repeatability and adaptive controls across six sessions on each host.
+
+[Adaptive A/B windows and deferred recording](adaptive-windows/README.md) describes the
+earlier Cyclemeter-only measurements and links to a separate
 [six-tool comparison](adaptive-windows/six-tools/README.md).
 
 The [Intel quartet estimator benchmark](intel-quartets/README.md) compares the two estimators
@@ -22,7 +33,7 @@ other hardware or revisions.
 `cyclemeter_instrument_benchmark` at revision `be798d9`, built in Release mode with Apple
 Clang 21 on an Apple M4 running macOS 26.6.2. Cyclemeter used its portable backend with
 hardware counters unavailable. Each input value is that invocation's average wall time
-per empty begin/end pair. Diamonds mark the median across invocations.
+per empty begin/end pair. Separate rows show measured and sampled-out pairs. Diamonds mark the median across invocations.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCYCLEMETER_FORCE_PORTABLE=ON
@@ -77,6 +88,8 @@ CYCLEMETER_COUNTER_ACCESS=user_space python3 benchmarks/perf_reference.py build/
     --pairs 24 --samples 2000 --likwid required --output reference-10.json
 ```
 
+The reference driver alternates the order of the complete list of tools and workload sizes on successive trials. Within a trial, the sample count and batch size stay fixed while the inner work doubles. [`cyclemeter_accuracy`](../../benchmarks/accuracy.cpp) also provides a `capabilities` query and Linux reference modes. `timed-plain` times plain work. The `controlled` and `timed-perf` modes need the command and acknowledgement file descriptors supplied by the perf driver as the two arguments following the batch size.
+
 ### Per-block overhead
 
 [Reference overhead](reference-overhead.csv) contains all 24 timed sets at each workload.
@@ -112,7 +125,7 @@ CYCLEMETER_COUNTER_ACCESS=user_space python3 benchmarks/reference_overhead.py bu
 December 22, 2026 Linux PMU check. Both controls used RDPMC, a fixed batch of 2,048 and
 180 measurement windows per invocation. The positive control changed the workload from
 1,000 to 1,001 rounds. The chart shows the paired median percentage change in cycles per
-operation and its two-sided 95% rank interval.
+operation and its two-sided 95% rank interval. The dashed line marks the +0.05% decision threshold.
 
 ```sh
 python3 tools/check_rdpmc_sensitivity.py build/benchmarks/cyclemeter_accuracy \

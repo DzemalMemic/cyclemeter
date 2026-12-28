@@ -21,6 +21,8 @@ constexpr Order kBasePattern = {false, true,  false, true,  false, true,  false,
 constexpr Order kInvPattern = {true,  false, true,  false, true,  false, true,  false,
                                false, true,  false, true,  false, true,  false, true};
 
+/// Returns 48 copies of the supplied 16-slot pattern so property tests can hold the label assignment fixed
+/// while varying the count matrix.
 std::array<Order, kGroups> orders_all(const Order& pattern)
 {
     std::array<Order, kGroups> o;
@@ -46,6 +48,8 @@ std::array<Counts, kGroups> jittered_counts(unsigned seed, double a, double b, d
     return c;
 }
 
+/// Produces 48 count rows with every B slot set to b and every A slot to a, giving a noise-free pattern for
+/// boundary tests.
 std::array<Counts, kGroups> constant_counts(double a, double b)
 {
     std::array<Counts, kGroups> c{};
@@ -57,7 +61,11 @@ std::array<Counts, kGroups> constant_counts(double a, double b)
 
 }  // namespace
 
+/// Converts a percent change back into the corresponding natural log ratio so tests can compare
+/// process_change outputs against expected log translations.
 double log_ratio(double percent) { return std::log1p(percent / 100); }
+/// Compare corrected and uncorrected estimates under asymmetric noise on B, sign reversal, scaling and
+/// log shifts. Check the correction bound and rejection of insufficient coverage.
 int main()
 {
     // 1. Nonconstant data: score correction is a nontrivial, clipped delta

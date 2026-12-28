@@ -3,6 +3,9 @@
 import numpy as np
 
 
+# Report percentile diagnostics for cycles, instructions, CPI, branch misses and cache misses. Only
+# cycles, instructions and CPI also get a median absolute log change over valid adjacent pairs.
+# These diagnostics leave the votes unchanged.
 def metrics(data, valid):
     # Only complete quartets of eligible groups and processes reach this function.
     observations = data[valid]

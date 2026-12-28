@@ -19,9 +19,12 @@ using SlotSet = std::uint8_t;
 
 inline constexpr SlotSet kNoSlots = 0;
 
+/// Convert a slot index into its mask bit so capture can represent missing events without compacting the
+/// layout.
 constexpr SlotSet bit_of(std::size_t slot) noexcept { return static_cast<SlotSet>(1U << slot); }
 
-/// The result of a single counter snapshot.
+/// Distinguish a valid counter snapshot from an unavailable backend or failed read so callers can preserve
+/// latency while reporting lost counter evidence.
 enum class CounterRead
 {
     unavailable,
@@ -29,9 +32,12 @@ enum class CounterRead
     valid,
 };
 
-/// What one execution of a block cost.
+/// Carry the elapsed ticks, counter differences, slot mask and disturbance flags from capture to the
+/// worker's recording policy.
 struct Sample
 {
+    /// Test the availability mask before reading a slot, distinguishing a measured zero from an unavailable
+    /// event.
     bool counts(std::size_t slot) const noexcept { return (counted_slots & bit_of(slot)) != 0; }
 
     std::uint64_t latency_ticks;
@@ -54,6 +60,8 @@ struct InstrumentCost
     CounterValues counters{};
 };
 
+/// Clamp a negative corrected cost to zero so subtracting more than the observed value cannot wrap an
+/// unsigned result.
 constexpr std::uint64_t saturating_subtract(std::uint64_t value, std::uint64_t amount) noexcept
 {
     return value - std::min(value, amount);  // no branch: the same instructions for every value

@@ -1,3 +1,6 @@
+# Each frozen triple weights one radius of the residual correction in estimate.evaluate.
+# It combines a constant with two terms that decay above centered log levels 0 and -0.007.
+# Each term falls to half its starting weight 0.005 above its threshold.
 WEIGHTS = {
     "intel": [
         -2.039026035231901,

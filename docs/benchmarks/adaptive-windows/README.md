@@ -33,11 +33,22 @@ four times, 12 calls three times and 48 calls once. The choice stayed fixed for 
 and A/B attempts in the session. Pilot samples never entered the final interval.
 See the [selector formula](../../../README.md#adaptive-ab-windows).
 
-Each process ran both sides with 768 measured calls. A group comprised 16 windows in
-four shuffled quartets, two ABBA and two BAAB. Each attempt used 48 divided by the
-window length in groups. Each group needed three complete quartets. The median of
-their log-ratios estimated the group effect. One process supplied a single observation
-from the median across groups, requiring at least 90% valid groups.
+A measurement process ran **768 measured calls in total**, 384 for A and 384
+for B. The initial 48-call warm-up was separate. Each group had 16 windows
+in four shuffled quartets, two ABBA and two BAAB. Half the windows ran A.
+At four calls per window, `48 / 4 = 12` groups gave `12 × 16 × 4 = 768`
+measured calls. The public API path used one group of 16 windows with 48
+calls each.
+
+Each group needed at least three complete quartets. All four counts in a
+quartet had to be present, finite and positive. With three complete quartets,
+the group used the middle log-ratio. With four, it averaged the two middle
+log-ratios. With fewer than three, the group was unavailable.
+
+The study used the median of valid group log-ratios to produce one percentage
+change per process. At least 90% of the groups had to be valid. With 12
+groups, 11 valid groups suffice. A second missing group leaves only 10 of
+12, so the attempt supplies no estimate.
 
 Intervals required at least 24 valid attempts and 90% coverage. The two-sided sign test
 used a 95% family confidence target. We kept the earlier Bonferroni divisor of 504 for
@@ -58,11 +69,21 @@ and Intel arithmetic, and 0/6 on Intel branching and both memory workloads.
 
 ![Whole-tick p99.9 across recording modes](ticks.png)
 
-Each round rotated four modes. After 10000 warmup calls, each mode ran 500000 calls
+Each round rotated the four modes selected in [`run.sh`](../../../benchmarks/adaptive/run.sh). The [`leaf` driver](../../../benchmarks/adaptive/leaf.cpp) also accepts `buffered` with 64 queue slots. That fifth mode is outside these four-way results. The `candidate` in this table uses one slot. After 10000 warmup calls, each mode ran 500000 calls
 for throughput and another 500000 for individual timings. Active modes sampled one
-call in 100 on average. Each p99.9 includes all ticks, including skipped calls, and
-the outer timer. The recording-off reference gives context. Subtracting its percentile
+call in 100 on average. Each p99.9 includes all ticks, including skipped calls, and the outer timer. The throughput timer includes the final flush and drain. For individual timings the final flush and drain occur after the per-call loop. A drain triggered inside an individual call still contributes to its latency. The recording-off reference gives context. Subtracting its percentile
 from another mode's percentile would not isolate instrumentation cost.
+
+Read the CSV columns by measurement phase.
+
+- `ns` is elapsed time per call in the throughput loop.
+- `p999_ns` is the 499,500th duration in the sorted set of 500,000
+  individually timed calls. `n_observed` counts only the calls selected in
+  that loop. `obs_p50_ns` and `obs_p90_ns` describe that subset, including
+  selected calls whose counter samples were later discarded.
+- `measured` and `skipped` span both loops. With recording active they
+  sum to 1,000,000. For `off` both counts are zero. The driver still times
+  every call in the individual loop.
 
 | Host | Standard p99.9 | DeferredRecorder p99.9 | Median paired change | Adjusted interval |
 | --- | ---: | ---: | ---: | ---: |
@@ -73,6 +94,14 @@ Times are medians of 12 rounds. Percentage changes are medians of within-round r
 The sign intervals cover 12 comparisons across two CPUs, two references and three
 metrics. At p99.99, both comparisons against standard recording were `INCONCLUSIVE`.
 Against the prior prototype on Intel, p99.9 fell 18.64% while mean time rose 8.12%.
+
+To reproduce the AMD p99.9 row, match `candidate` and `standard` by `round`.
+For each of the 12 rounds compute `100 × (candidate / standard − 1)` using
+`p999_ns`. Sort those 12 changes and average the sixth and seventh values.
+The result is −9.74%. Dividing the two displayed medians instead gives
+`100 × (185.5 / 210 − 1) ≈ −11.67%`. That calculation loses the pairing
+between measurements from the same round. With 12 rounds and the correction
+for 12 comparisons, the interval uses the smallest and largest paired changes.
 
 In the CSV files, `candidate` is the public `DeferredRecorder`, `deferred` is the prior
 prototype, and `standard` is begin/end recording. The `ns` column is mean throughput

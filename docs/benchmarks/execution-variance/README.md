@@ -1,5 +1,7 @@
 # Cyclemeter | Can a fixed sequence before capture reduce execution noise?
 
+[Follow-up on warm-up timing and buffered capture on both CPUs](residency/README.md) · [Branch misses and pair preparation](paired/README.md)
+
 [HTML charts and all session decisions](results/variance.html) · [Earlier experiments and before/after comparisons](history/README.md) · [Session measurements](results/sessions.csv) · [Summary](results/summary.csv) · [Original plan](plan.txt)
 
 Linux x86-64 study, 26 December 2026. This experiment uses Cyclemeter [f8272624](https://github.com/DzemalMemic/cyclemeter/tree/f827262480a9ee69e8ae3af7751ac657edef0541) in a standalone measurement driver. No library, auto-pilot or CI settings changed. All changes discussed here apply to the benchmark unless stated otherwise.
@@ -120,6 +122,8 @@ The clock covered process startup, mapping, warm-up, preparation, counter access
 
 A and B ran in the same process. After warm-up each process attempted 48 groups of 16 single-call windows. The schedule was `ABABABABBABABABA` or its complement, with a randomized first label per group. The driver used per-thread RDPMC reads for cycles, retired instructions, branch misses and generic cache misses. Only the cycle count had its calibrated measurement cost subtracted. No CPI or miss threshold excluded slow calls.
 
+The prelude is outside the event counter window but inside the interval watched for context switches. [`capture_group`](../../../benchmarks/execution-variance/native.cpp) takes the opening switch snapshot, performs the prelude if selected, prepares the positive control when requested and only then reads the starting counters. A switch during the prelude can invalidate the span even though the prelude's own work is outside the reported counter delta.
+
 ## Measurement integrity
 
 A per-thread Linux perf event published switch records to a 16-page ring. At each scheduling boundary the measuring thread read the published head with acquire ordering. A changed head invalidated every window in that bracket. A bracket contained 16 windows on Intel or four on AMD, giving 96 or 384 snapshots per process. No additional user thread reads or frees the buffer. The owner disables the event before validating records and releases the mapping after use. A gap between brackets can contribute a switch to the total without invalidating a measured window.
@@ -145,6 +149,8 @@ Per-window checks also cover latency validity, observed CPU, migration, scheduli
 ### Spread and probe diagnostics
 
 Within each A/A session, compute `100 × (P90 − P10) / median` on retained windows for each count and CPI. CPI divides calibrated cycles by raw retired instructions. A zero denominator leaves the spread undefined. For consecutive non-overlapping pairs, the typical difference is `100 × expm1(median(abs(log(second / first))))`. A percentage of windows exactly at the median describes multiplicity only. An interpolated median can match no observations. These diagnostics never feed the score.
+
+For example, filter [the session rows](results/sessions.csv) to `host=intel`, `mode=fixed` and `case=10000`. Take the median of the six `cpi_span_pct` values to reproduce the dashboard's **7.3422%** CPI spread. The median of `cycles_span_pct` for those same rows is **7.3426%**. The latter describes cycles per window. For CPI, [`metrics`](../../../benchmarks/execution-variance/variation.py) divides each window's cycles by its instruction count before computing percentiles. The two spreads need not match.
 
 The [randomized probe](results/probes.csv) compares window 7 between two consecutive groups, one treated and one untreated. It averages matched log ratios within each eligible process, keeping only complete matching quartets. The same analysis at windows 6 and 8 checks timing. The placebo uses the hypothetical assignment on ordinary A/A data. A probe effect measures how preparation changes subsequent work, including the cost of the altered control flow. It does not measure the duration of the preparation itself.
 
