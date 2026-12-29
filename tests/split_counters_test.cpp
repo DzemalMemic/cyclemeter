@@ -9,6 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #ifdef CYCLEMETER_TEST_PERF_ATTRIBUTES
 #include <sched.h>
@@ -79,6 +80,35 @@ TEST(SplitCountersTest, UserSpaceSnapshotsPreserveSelectedSlotsAndClearUnusedOne
         }
     }
 }
+
+#if CYCLEMETER_X86_64
+// Put two events with known counts in the trailing pair. Swapping their slots or skipping
+// either read must be visible without assuming a particular cycles-per-instruction ratio.
+TEST(SplitCountersTest, UserSpaceSnapshotsKeepBranchAndInstructionCountsInTheLastPair)
+{
+    const std::vector<HardwareEvent> events = {HardwareEvent::cycles, HardwareEvent::branch_misses,
+                                               HardwareEvent::branches, HardwareEvent::instructions};
+    detail::CounterGroup group({detail::EventList(events)});
+    if (group.access() != CounterAccess::user_space || group.counted_slots() != (1U << 4) - 1U)
+        GTEST_SKIP() << "full RDPMC group unavailable";
+
+    detail::CounterValues before{}, after{};
+    std::uint64_t gap = 0;
+    constexpr std::uint64_t iterations = 100'000;
+    auto remaining = iterations;
+    ASSERT_EQ(group.read(before, gap), detail::CounterRead::valid);
+    asm volatile("1: nop; nop; nop; nop; dec %0; jne 1b" : "+r"(remaining) : : "cc", "memory");
+    ASSERT_EQ(group.read(after, gap), detail::CounterRead::valid);
+
+    // One branch and six instructions per iteration, plus the surrounding snapshot code.
+    const auto branches = after[2] - before[2];
+    const auto instructions = after[3] - before[3];
+    EXPECT_GE(branches, iterations - 1);
+    EXPECT_LT(branches, 2 * iterations);
+    EXPECT_GE(instructions, 5 * iterations);
+    EXPECT_LT(instructions, 7 * iterations);
+}
+#endif
 
 // Spawns a worker pinned successively to two allowed CPUs inside a measurement and confirms the migration
 // is reported as an observation, a migration, an interruption and a discard, keeping the latency out of

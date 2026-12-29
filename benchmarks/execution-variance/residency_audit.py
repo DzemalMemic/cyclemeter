@@ -35,14 +35,14 @@ def save(path, rows):
         writer.writerows(rows)
 
 
-def verify_files(root):
+def verify_files(root, *, workloads=WORKLOADS):
     """Require a successful service and exactly one verified file per session and format."""
     if (root / "series.status").read_text().strip() != "0":
         raise ValueError("unsuccessful service")
     expected = {
         f"{work}/session-{n}.{suffix}"
         for n in SESSIONS
-        for work in WORKLOADS
+        for work in workloads
         for suffix in ("json", "jsonl")
     }
     for line in (root / "results.sha256").read_text().splitlines():

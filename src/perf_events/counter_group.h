@@ -122,6 +122,18 @@ private:
     /// Read one mapped counter under its metadata sequence and optionally capture that page's
     /// enabled-minus-running time.
     static bool read_page(Page* page, std::uint64_t& value, std::uint64_t* leader_gap) noexcept;
+#if CYCLEMETER_X86_64
+    /// Prepare two pages before the first fence. Only the pair containing the leader reports a gap.
+    static bool read_pair(Page* first, Page* second, std::uint64_t& left, std::uint64_t& right,
+                          std::uint64_t* leader_gap) noexcept;
+    /// Keep the four-event path out of the two-event capture code.
+    [[gnu::noinline]] bool read_four(CounterValues& values, std::uint64_t& time_gap) const noexcept
+    {
+        return read_pair(m_leader_page, m_counters[1].page, values[0], values[1], &time_gap) &&
+               read_pair(m_counters[2].page, m_counters[3].page, values[2], values[3], nullptr);
+    }
+
+#endif
     /// Read the active slot mask directly, using specialized dense paths or the original slot mapping for
     /// sparse groups.
     bool read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept;
@@ -186,8 +198,35 @@ inline bool CounterGroup::read_page(Page* page, std::uint64_t& value, std::uint6
     return true;
 }
 
-/// Capture the leader's gap and every active counter. Validate both sequences together on the dense
-/// two-slot fast path.
+/// Keep both RDPMC reads ordered. Fall back to individual snapshots if either sequence changed.
+inline bool CounterGroup::read_pair(Page* first, Page* second, std::uint64_t& left, std::uint64_t& right,
+                                    std::uint64_t* leader_gap) noexcept
+{
+    const auto seq0 = first->lock;
+    const auto seq1 = second->lock;
+    const auto index0 = first->index;
+    const auto index1 = second->index;
+    const unsigned width0 = first->pmc_width;
+    const unsigned width1 = second->pmc_width;
+    if (((seq0 | seq1) & 1U) || !index0 || !index1 || !first->cap_user_rdpmc || !second->cap_user_rdpmc ||
+        width0 - 1U >= 64U || width1 - 1U >= 64U)
+        return false;
+    const auto offset0 = first->offset;
+    const auto offset1 = second->offset;
+    if (leader_gap != nullptr)
+        *leader_gap = first->time_enabled - first->time_running;
+    _mm_lfence();
+    const auto raw0 = __rdpmc(static_cast<int>(index0 - 1));
+    _mm_lfence();
+    const auto raw1 = __rdpmc(static_cast<int>(index1 - 1));
+    if (first->lock != seq0 || second->lock != seq1)
+        return read_page(first, left, leader_gap) && read_page(second, right, nullptr);
+    left = extend(raw0, width0, offset0);
+    right = extend(raw1, width1, offset1);
+    return true;
+}
+
+/// Read dense two- and four-slot groups in pairs. Sparse groups retain their requested slot order.
 inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_t& time_gap) const noexcept
 {
     // User-space access requires a mapped page for every opened slot. With a dense prefix
@@ -198,44 +237,11 @@ inline bool CounterGroup::read_in_user_space(CounterValues& values, std::uint64_
     const auto slots = counted_slots();
     values = {};
     if (slots == two)
-    {
-        // Load state from both mapped pages before the first fence. Keep each RDPMC ordered,
-        // and validate both kernel sequences before accepting either value.
-        const auto* first = m_leader_page;
-        const auto* second = m_counters[1].page;
-        const auto seq0 = first->lock;
-        const auto seq1 = second->lock;
-        const auto index0 = first->index;
-        const auto index1 = second->index;
-        const unsigned width0 = first->pmc_width;
-        const unsigned width1 = second->pmc_width;
-        if (((seq0 | seq1) & 1U) || !index0 || !index1 || !first->cap_user_rdpmc || !second->cap_user_rdpmc ||
-            width0 - 1U >= 64U || width1 - 1U >= 64U)
-            return false;
-        const auto offset0 = first->offset;
-        const auto offset1 = second->offset;
-        time_gap = first->time_enabled - first->time_running;
-        _mm_lfence();
-        const auto raw0 = __rdpmc(static_cast<int>(index0 - 1));
-        _mm_lfence();
-        const auto raw1 = __rdpmc(static_cast<int>(index1 - 1));
-        if (first->lock != seq0 || second->lock != seq1)
-            return read_page(first, values[0], &time_gap) && read_page(second, values[1], nullptr);
-        values[0] = extend(raw0, width0, offset0);
-        values[1] = extend(raw1, width1, offset1);
-        return true;
-    }
-    if (slots == one || slots == four)
-    {
-        if (!read_page(m_leader_page, values[0], &time_gap))
-            return false;
-        if (slots == one)
-            return true;
-        if (!read_page(m_counters[1].page, values[1], nullptr))
-            return false;
-        return (read_page(m_counters[2].page, values[2], nullptr) &&
-                read_page(m_counters[3].page, values[3], nullptr));
-    }
+        return read_pair(m_leader_page, m_counters[1].page, values[0], values[1], &time_gap);
+    if (slots == four)
+        return read_four(values, time_gap);
+    if (slots == one)
+        return read_page(m_leader_page, values[0], &time_gap);
     for (std::size_t index = 0; index < m_opened_count; ++index)
     {
         const auto slot = m_slots_in_group_order[index];

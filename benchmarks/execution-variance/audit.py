@@ -11,6 +11,7 @@ import tarfile
 
 import numpy as np
 
+from run import mirrored_labels
 from variation import metrics
 from estimate import mask, evaluate
 from experiment import BUDGET, CASES, SEED, summarize
@@ -45,10 +46,16 @@ def unpack(raw, mode, seed, host):
     labels = ((arr["labels"][:, None] >> np.arange(16)) & 1).astype(bool)
     toggles = (np.arange(16) % 2 == 1) ^ (np.arange(16) >= 8)
     assert np.array_equal(labels, labels[:, :1] ^ toggles)
-    if mode == "crossover":
+    if mode in ("crossover", "history"):
         blocks = labels.reshape(2, 24, 16)
         assert (blocks[:, :12] == blocks[:, :1]).all()
         assert (blocks[:, 12:] != blocks[:, :1]).all()
+    if mode == "mirrored":
+        assert np.array_equal(arr["labels"], mirrored_labels(seed))
+    if mode == "phase":
+        sweeps = labels.reshape(6, 8, 16)
+        assert (sweeps[[0, 3, 5]] == sweeps[0]).all()
+        assert (sweeps[[1, 2, 4]] != sweeps[0]).all()
     expected = np.zeros(48, dtype=np.uint8)
     if mode in ("probe", "control"):
         draws = np.random.RandomState(seed ^ 0x51A5B171).randint(
@@ -80,7 +87,7 @@ def read_session(data, host, n, arms=None):
         (m, c): []
         for m in arms
         for c in CASES
-        if (not m.startswith("positive_") or c == 10001)
+        if (not m.startswith(("positive_", "periodic_")) or c == 10001)
         and (m != "probe" or c == 10000)
     }
     elapsed = dict.fromkeys(rows, 0.0)
@@ -96,7 +103,7 @@ def read_session(data, host, n, arms=None):
             assert key == (m, c) and seed == seeds[c] and 0 < t < 10
             assert marker[0] == ("AnonHugePages 2048" if host == "amd" else "")
             assert v is None or math.isfinite(v)
-            mode = m.removeprefix("positive_")
+            mode = m.removeprefix("positive_").removeprefix("periodic_")
             assert marker[1] == expected_checks(host, mode)
             assert len(marker) == 5 and marker[2] == "ring"
             assert (
@@ -109,19 +116,22 @@ def read_session(data, host, n, arms=None):
                     "buffered": 0,
                     "direct": 0,
                     "crossover": 0,
+                    "history": 768,
+                    "mirrored": 0,
+                    "phase": 0,
                     "paired": 384,
                 }[mode]
             )
             d, s, assignment, lost = unpack(raw, mode, seed, host)
             span = 16 if host == "intel" else 4
             assert isinstance(marker[4], int) and 0 <= lost // span <= marker[4] < 4096
-            # Only the two anchor groups are shared with the buffered order.
-            if "crossover" in arms:
-                anchors = s[::24]
+            # Phase shares only the first anchor. Buffered shares both.
+            if "crossover" in arms and mode != "mirrored":
+                anchors = s[:1] if "phase" in arms else s[::24]
                 assert np.array_equal(
                     schedules.setdefault((c, "anchors"), anchors), anchors
                 )
-            key_schedule = (c, mode == "crossover")
+            key_schedule = (c, mode in ("crossover", "history"))
             assert np.array_equal(schedules.setdefault(key_schedule, s), s)
             rows[key].append((t, v, d, s, assignment, lost, marker[4]))
             elapsed[key] += t
@@ -215,7 +225,9 @@ def inspect(host, n, mode, c, rows, stored):
     info = dict(host=host, session=n, mode=mode, case=c)
     out = dict(
         **info,
-        calls=expected_checks(host, mode.removeprefix("positive_")),
+        calls=expected_checks(
+            host, mode.removeprefix("positive_").removeprefix("periodic_")
+        ),
         discarded_by_switch=int(lost.sum()),
         ring_switches=int(switches.sum()),
         max_switches=int(switches.max()),

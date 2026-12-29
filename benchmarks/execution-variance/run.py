@@ -22,20 +22,36 @@ def methods(work):
     return ["control", "fixed", "positive_control", "positive_fixed", "probe"]
 
 
+# The first libstdc++ order_for seeds giving the two complementary eight-group
+# orientations. Check the emitted labels too, since std::shuffle is not portable.
+MIRRORED_SEEDS = (21, 151)
+
+
+def mirrored_labels(seed):
+    """Balance the starting side in adjacent groups and at every offset modulo eight."""
+    return [
+        0xAA55
+        if (seed & 1) ^ (i % 8 in (1, 2, 4, 7)) ^ (i // 8 in (1, 2, 4))
+        else 0x55AA
+        for i in range(48)
+    ]
+
+
 # Run one native attempt. Validate the exit status, marker, 48 label masks, ring backend, expected
 # check and prelude counts, and switch total below 4096. Return a finite estimate or None for
 # unavailable, the base64 records and the diagnostic fields.
-def observe(mode, work, case, seed):
-    positive = mode.startswith("positive_")
-    schedule = mode.removeprefix("positive_")
+def observe(mode, work, case, seed, *, launcher=()):
+    control = mode.startswith(("positive_", "periodic_"))
+    schedule = mode.removeprefix("positive_").removeprefix("periodic_")
+    mirrored = schedule == "mirrored"
     p = subprocess.run(
         [
-            "./native",
-            schedule,
+            *(launcher or ("./native",)),
+            "phase" if mirrored else schedule,
             work,
-            str(10000 if positive else case),
-            str(seed),
-            "positive" if positive else "regular",
+            str(10000 if control else case),
+            str(MIRRORED_SEEDS[seed & 1] if mirrored else seed),
+            mode.split("_", 1)[0] if control else "regular",
         ],
         capture_output=True,
         timeout=5,
@@ -50,11 +66,18 @@ def observe(mode, work, case, seed):
     pattern = 0x55AA
     if any(x not in (pattern, pattern ^ 65535) for x in labels):
         raise ValueError("bad label sequence")
-    if schedule == "crossover":
+    if schedule in ("crossover", "history"):
         for i, label in enumerate(labels):
             anchor = labels[i - i % 24]
             if label != (anchor if i % 24 < 12 else anchor ^ 65535):
                 raise ValueError("bad crossover order")
+    if mirrored and labels != mirrored_labels(seed):
+        raise ValueError("bad mirrored order")
+    if schedule == "phase":
+        for i, label in enumerate(labels):
+            flip = i // 8 in (1, 2, 4)
+            if label != (labels[i % 8] ^ (65535 if flip else 0)):
+                raise ValueError("bad phase order")
     calls, backend, preludes, total, value = p.stdout[size:].split()
     expected = 96 if work == "branch" else 384
     if backend != b"ring":
@@ -69,6 +92,9 @@ def observe(mode, work, case, seed):
             "buffered": 0,
             "direct": 0,
             "crossover": 0,
+            "history": 768,
+            "mirrored": 0,
+            "phase": 0,
             "paired": 384,
         }[schedule]
     ):
@@ -86,13 +112,15 @@ def observe(mode, work, case, seed):
 
 # Shuffle active mode and case combinations and share seeds within a case. Charge each combination
 # its own 18-second budget and retain attempts for replay.
-def session(work, n, arms=None):
+def session(work, n, arms=None, *, observer=None):
+    if observer is None:
+        observer = observe
     rng = random.Random(SEED + 54800 + n)
     rows = {
         (m, c): []
         for m in (methods(work) if arms is None else arms)
         for c in CASES
-        if (not m.startswith("positive_") or c == 10001)
+        if (not m.startswith(("positive_", "periodic_")) or c == 10001)
         and (m != "probe" or c == 10000)
     }
     elapsed = {k: 0.0 for k in rows}
@@ -103,7 +131,7 @@ def session(work, n, arms=None):
             seeds = {c: rng.randrange(1, 2**32) for c in CASES}
             for m, c in order:
                 start = time.monotonic()
-                v, raw, marker = observe(m, work, c, seeds[c])
+                v, raw, marker = observer(m, work, c, seeds[c])
                 seconds = time.monotonic() - start
                 elapsed[m, c] += seconds
                 rows[m, c].append((seconds, v))

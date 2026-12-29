@@ -155,7 +155,7 @@ exit    end timestamp → counters → schedule sequence → CPU
          validation → cost correction → region statistics
 ```
 
-[Capture](../src/capture.h) places the clock inside the counter window. With mapped counters on x86-64, the [two-event path](../src/perf_events/counter_group.h) reads both metadata pages before issuing ordered RDPMC instructions. It checks access, width, slot index and both sequence numbers. A changed sequence triggers another read through the per-page path. Each raw value is sign-extended to the advertised width and combined with its kernel offset. See the [Linux perf interface](https://man7.org/linux/man-pages/man2/perf_event_open.2.html). The group can use a system call when direct access is unavailable.
+[Capture](../src/capture.h) places the clock inside the counter window. With mapped counters on x86-64, the [direct read path](../src/perf_events/counter_group.h) handles dense groups of two or four events in pairs. It loads both metadata pages of each pair before issuing the two ordered RDPMC instructions. It checks access, width, slot index and both sequence numbers. A changed sequence triggers another read through the per-page path. Each raw value is sign-extended to the advertised width and combined with its kernel offset. See the [Linux perf interface](https://man7.org/linux/man-pages/man2/perf_event_open.2.html). The group can use a system call when direct access is unavailable.
 
 The ending value minus the starting value gives a raw count. The ordinary measurement path compensates for nested measurements and subtracts a calibrated empty-instrument estimate, saturating at zero. This cannot undo changes to cache state or scheduling. A zero after subtraction is weak evidence for very small blocks. Batch repeated work and check that the batch does not change the workload.
 
@@ -318,6 +318,55 @@ windows get faster. Check the absolute cost of the slowest eighth and the
 cycle sums before interpreting a warning. A uniform regression leaves the
 spacing unchanged, so the primary A/B interval still matters. These labels
 appear only in the offline study.
+
+The [paired reads study](benchmarks/execution-variance/paired-reads/README.md)
+uses earlier A/A sessions to weight three estimates for the same processor and
+workload. The negative power mean gives faster windows more influence. Check
+the untrimmed totals and the slowest eighth alongside the calibrated result.
+This offline diagnostic cannot change an `INCONCLUSIVE` verdict.
+
+The [CPU placement study](benchmarks/execution-variance/placement/README.md)
+compares a pinned task with private core scheduling, a utilization hint
+and controlled load on the SMT sibling or another core. Check accepted
+processes and cycle cost alongside interval width. A narrower interval
+can accompany more expensive execution. A utilization clamp cannot
+guarantee a fixed frequency. The reported clock samples are taken
+after each process exits.
+
+The [offline sibling follow-up](benchmarks/execution-variance/placement/physical/README.md)
+reports both requested CPU limits and endpoint frequencies. Check
+coverage in every session. Intel cycle scatter fell among accepted
+processes, but only one offline session reached the acceptance gate.
+On AMD the periodic control and the single extra step gave different
+outcomes despite equal added work. Use the replay for exact cycle shifts.
+
+The [mirrored schedule](benchmarks/execution-variance/mirrored/README.md)
+balances which side starts each adjacent pair of groups without
+training the predictor. Its separate cost check compares both the
+median and the untrimmed mean in matched A/A rounds. An interval
+that includes zero can still be too wide to demonstrate equivalent
+cycle costs. This diagnostic does not change the primary verdict.
+
+The [branch history experiment](benchmarks/execution-variance/branch-history/README.md)
+runs an identical sequence of conditional branches before each A and B
+window. Compare its miss variation, accepted processes and A/A intervals
+with plain crossover. Preparation changes the processor state and costs
+wall time. Keep a plain control when a slowdown might depend on the
+preceding code. Miss counts are diagnostic only.
+
+The [lag diagnostic](benchmarks/execution-variance/lags/README.md)
+compares opposite labels three, five and eight windows apart inside a
+group. Each process contributes one vote even when windows are reused.
+This offline estimate can narrow the interval for uniform changes while
+missing delays on slow calls. Read the total, slowest eighth and group
+offsets alongside the primary result.
+
+For a cost that recurs every eighth group, the [phase study](benchmarks/execution-variance/phase/README.md)
+also compares the same position across groups. Check all eight positions
+and their A/A controls. A local signal can coexist with an unresolved
+whole-process estimate. Additional instructions confirm extra work but
+do not establish a cycle regression. The pooled 108-second result is a
+separate exploratory check and does not replace a single 18-second run.
 
 When adaptive center selection is enabled, the experimental A/A pilot selects the window length first. For lengths 1 and 4, the
 same pilot records are replayed through the second estimator. At least nine of ten

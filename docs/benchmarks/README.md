@@ -3,6 +3,35 @@
 [How the estimators work](../short-operations.md) explains batch costs and adaptive A/A calibration.
 The [measurement guide](../measurement-guide.md) connects the experiments to the library and CLI.
 
+[Physical SMT isolation and frequency limits](execution-variance/placement/physical/README.md)
+compares paired references and offline siblings on Intel and AMD. It includes
+clock readings, restoration checks and physical and simulated changes.
+
+[CPU placement, SMT contention and frequency](execution-variance/placement/README.md)
+compares six scheduling policies on Intel branching and AMD memory.
+It reports accepted attempts, switch losses, endpoint frequency spreads
+and sensitivity to ±0.01% changes in cycles.
+
+[Balancing adjacent A/B groups](execution-variance/mirrored/README.md)
+compares branch-miss variation and paired cycle costs using the same
+executable on Intel and AMD without predictor preparation.
+
+[Branch history before A/B windows](execution-variance/branch-history/README.md)
+compares plain and prepared crossover in six sessions per host. It reports
+miss dispersion, sensitivity to 0.01% cycle changes and intermittent regressions.
+
+[Within-group lags](execution-variance/lags/README.md) compares 18-second
+cycle sensitivity with real extra work and intermittent delays on fresh
+Intel branch and AMD memory sessions.
+
+[Periodic slowdowns and A/B order](execution-variance/phase/README.md)
+compares continuous and intermittent extra work on Intel branching and
+AMD memory, with separate cycle replays and per-offset diagnostics.
+
+[Paired RDPMC reads](execution-variance/paired-reads/README.md) measures
+empty blocks with two and four counters, separates cycle scatter within and
+between processes, and tests a uniform-shift diagnostic on fresh sessions.
+
 [Slow-window spacing](execution-variance/spacing/README.md) checks 96 rank
 boundaries for abrupt changes alongside absolute cycle costs. It compares
 abrupt, gradual, isolated and uniform delays on both CPUs.

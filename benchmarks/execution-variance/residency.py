@@ -10,22 +10,29 @@ from run import session, observe
 
 ARMS = ("control", "late", "buffered")
 CROSSOVER_ARMS = ("buffered", "crossover")
+HISTORY_ARMS = ("crossover", "history")
+MIRRORED_ARMS = ("crossover", "mirrored")
+PLACEMENT_ARMS = ("crossover",)
+PHASE_ARMS = ("crossover", "phase")
 DIRECT_ARMS = ("buffered", "direct")
 PAIRED_ARMS = ("control", "buffered", "paired")
 
 
 def methods_for(arms):
     """Add one equal-length positive control per variant in deterministic order."""
-    return (*arms, *("positive_" + name for name in arms))
+    modes = (*arms, *("positive_" + name for name in arms))
+    if arms in (PHASE_ARMS, HISTORY_ARMS, MIRRORED_ARMS, PLACEMENT_ARMS):
+        return (*modes, *("periodic_" + name for name in arms))
+    return modes
 
 
 METHODS = methods_for(ARMS)
 WORKLOADS = ("branch", "memory")
 
 
-def pilot(arms=ARMS):
+def pilot(arms=ARMS, *, workloads=WORKLOADS):
     """Check for a clear physical increase before opening any session files."""
-    for work in WORKLOADS:
+    for work in workloads:
         for mode in arms:
             votes = [observe(mode, work, 11000, SEED + i)[0] for i in range(6)]
             valid = [v for v in votes if v is not None]

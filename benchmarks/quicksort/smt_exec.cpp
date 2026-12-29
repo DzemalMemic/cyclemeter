@@ -1,4 +1,4 @@
-// Linux-only helper for the QuickSort scheduling study.
+// Linux-only helper for the QuickSort and execution variance scheduling studies.
 #include <charconv>
 #include <chrono>
 #include <cstdint>
@@ -98,13 +98,13 @@ int load(std::string_view cpu)
 }  // namespace
 
 /// Run the competitor for the load subcommand. For a study mode, apply any requested isolation or
-/// utilization clamp, then exec QuickSort with the compact method. The launcher control requests neither
+/// utilization clamp, then exec the requested benchmark. The launcher control requests neither
 /// setting.
 int main(int argc, char** argv)
 {
     if (argc == 3 && std::string_view(argv[1]) == "load")
         return load(argv[2]);
-    if (argc != 2)
+    if (argc != 2 && argc != 7)
         return 2;
     const std::string_view mode = argv[1];
     if (mode == "isolated" || mode == "isolated_high")
@@ -115,6 +115,12 @@ int main(int argc, char** argv)
         request_utilization(512);
     else if (mode != "launcher" && mode != "isolated")
         return 2;
+    if (argc == 7)
+    {
+        execl("./native", "./native", argv[2], argv[3], argv[4], argv[5], argv[6],
+              static_cast<char*>(nullptr));
+        fail("exec native");
+    }
     execl("./quicksort", "./quicksort", "compact", static_cast<char*>(nullptr));
     fail("exec QuickSort");
 }

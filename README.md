@@ -87,10 +87,103 @@ Cyclemeter-only runs used separate sessions. Rankings apply to the stated compar
 | Retired instructions | A range of one instruction in the first ten consecutive QuickSort measurements on each CPU. This measures repeatability. | [First ten observations](docs/benchmarks/quicksort/first-ten.csv) |
 | QuickSort median latency | Lowest observed median of six counter tools on both CPUs, 505.81 µs on AMD and 646.28 µs on Intel. Google Benchmark had lower cycle dispersion on AMD and perf stat on Intel. | [10000 integers](docs/benchmarks/quicksort/README.md) |
 | Detection of +0.01% | 17/36 exact replays detected, 19 INCONCLUSIVE. Adding one step on hardware yielded 18/36 detections. | [Adaptive controls](docs/benchmarks/tuning/windows.csv) |
-| RDPMC overhead | Two-event empty pairs measured 112.98 ns on AMD and 168.40 ns on Intel. The matched baseline measured 113.75 and 168.14 ns. | [Paired builds](docs/benchmarks/tuning/empty.csv) |
+| RDPMC overhead | Empty blocks with four events measured 176.93 ns on AMD and 263.99 ns on Intel. Two events measured 122.68 ns and 165.90 ns respectively. | [Paired reads](docs/benchmarks/execution-variance/paired-reads/README.md) · [Earlier controls](docs/benchmarks/tuning/empty.csv) |
 | Runtime sampling | Randomized per-region intervals and optional bounded, deferred publication. Measure whole-tick tails alongside average cost. | [Sampling protocol](#deferred-recording-in-a-hot-loop) |
 | LLVM instrumentation | An optional compiler pass inserts region hooks. The benchmark includes a manual control and an uninstrumented baseline. | [Compiler results](docs/benchmarks/compiler-instrumentation/README.md) |
 | Statistical reliability | The CLI checks A/A before A/B, accounts for planned checks and retains INCONCLUSIVE when the evidence is insufficient. | [Decision rules](docs/measurement-guide.md#decide-whether-a-change-is-real) |
+
+### How stable are four-counter measurements?
+
+In [six sessions per CPU](docs/benchmarks/execution-variance/paired-reads/README.md),
+reading the counters in pairs cut empty-block overhead on AMD from 180.71 to
+176.93 ns. With two counters the AMD cost rose by 0.45 ns. Between-process
+cycle scatter fell on Intel memory and rose on the other three workloads.
+
+The primary test resolved both simulated ±0.01% shifts in 8/24 sessions
+versus 7/24 on v0.1.4. The offline calibrated estimate resolved 11/24
+on either build. Intel branching and AMD memory stayed at 0/6 each.
+The extra physical step was detected in 13/24 sessions on both builds
+by the primary test. The offline estimate never overrides `INCONCLUSIVE`.
+
+![Paired reads compared with v0.1.4 and offline estimates on identical samples](docs/benchmarks/execution-variance/paired-reads/paired-reads.png)
+
+### Does isolating a physical core help?
+
+The [placement study](docs/benchmarks/execution-variance/placement/README.md)
+compared six policies at 18 seconds per condition. With plain CPU pinning,
+6/6 Intel branch and 4/6 AMD memory sessions had usable A/A intervals.
+A private Linux core scheduling cookie left none on either host. On Intel,
+moving a competing task from another core to the SMT sibling narrowed
+intervals but raised measured cycle cost by a median 0.125% across six
+paired sessions. No policy resolved both simulated ±0.01% cycle shifts
+in the same session with the primary check. Unresolved changes remain
+`INCONCLUSIVE`.
+
+![CPU placement, endpoint frequency and cycle sensitivity](docs/benchmarks/execution-variance/placement/placement.png)
+
+### What happened with the SMT sibling offline?
+
+In the [physical isolation study](docs/benchmarks/execution-variance/placement/physical/README.md),
+AMD memory detected **both simulated ±0.01% shifts in 4/6 sessions**
+with local boost disabled and 3800 MHz limits, versus 0/6 with plain
+pinning. The other two offline sessions missed the coverage gate.
+The physical periodic test improved from 2/6 to 4/6. One extra step
+per window stayed `INCONCLUSIVE`. Intel branching reached 0/6 for
+both simulated directions. Observed frequencies varied despite equal
+minimum and maximum limits. All original CPU settings were restored.
+
+![Session coverage, endpoint clock and cycle detection threshold with physical SMT isolation](docs/benchmarks/execution-variance/placement/physical/physical.png)
+
+### Can A/B order reduce branch-miss noise?
+
+We [balanced adjacent groups](docs/benchmarks/execution-variance/mirrored/README.md)
+using the same executable and no extra predictor training. On Intel,
+the median A/A interval narrowed by 9.2%, but the scatter in branch-miss
+differences improved in only three of six sessions. Neither order reliably
+detected ±0.01% in cycles. The paired cost check was `INCONCLUSIVE` in all
+six Intel sessions. AMD memory had four usable sessions. The remaining
+two missed the 90% coverage requirement. The new order stays optional.
+
+![Intel branch-miss variation and paired cycle cost intervals](docs/benchmarks/execution-variance/mirrored/intel.png)
+
+### Does preparing the branch predictor help?
+
+In [six sessions per host](docs/benchmarks/execution-variance/branch-history/README.md),
+a fixed branch sequence before each window narrowed the median Intel
+A/A interval by 11.2%. Neither version resolved both directions of a
+0.01% cycle change in any session. A separate check caught periodic
+extra work in 6/6 prepared Intel sessions versus 0/6 with plain crossover,
+but the measured cost of those extra steps also grew. On AMD memory,
+three sessions failed the coverage check and remain `INCONCLUSIVE`.
+The preparation stays experimental.
+
+![Cycle thresholds with and without branch preparation on Intel and AMD](docs/benchmarks/execution-variance/branch-history/resolution.png)
+
+### How close is Intel branching to 0.01%?
+
+In [six fresh sessions per processor](docs/benchmarks/execution-variance/lags/README.md),
+the offline lag estimate detected one extra branch-loop step in 5/6
+sessions on each schedule. That step cost about 0.018% more cycles at
+the median. A uniform ±0.01% change remained unresolved in at least one
+direction in every Intel session. On AMD memory, crossover resolved both
+directions in 4/6 sessions. The lag estimate missed delays confined to
+the slowest eighth, so the report also shows tail and periodic checks.
+The primary verdict is unchanged.
+
+![Individual 18-second thresholds for both directions on Intel and AMD](docs/benchmarks/execution-variance/lags/resolution.png)
+
+### Does the order of A and B matter?
+
+In the [six-session phase study](docs/benchmarks/execution-variance/phase/README.md),
+balancing A/B order at each recurring position narrowed the median
+primary interval by 12.6% on Intel branching and widened it by 8.0% on
+AMD memory. With eight extra steps every eighth group on AMD, the new
+schedule detected a slowdown in 3/6 whole-process comparisons. Looking
+specifically at the affected groups detected it in 6/6. Intel showed
+the additional instructions but no conclusive periodic cycle slowdown.
+A uniform ±0.01% change remains unresolved in many 18-second sessions.
+
+![Six sessions with crossover and phase schedules on Intel and AMD](docs/benchmarks/execution-variance/phase/phase.png)
 
 ### Where did the slowest windows change?
 

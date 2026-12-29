@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 project(cyclemeter
-    VERSION 0.1.4
+    VERSION 0.1.5
     DESCRIPTION "Measures the CPU cost of code blocks with hardware performance counters"
     LANGUAGES CXX)
 

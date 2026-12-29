@@ -254,6 +254,27 @@ __attribute__((noinline)) void fixed_prelude()
         : "ecx", "cc", "memory");
 }
 
+// Repeat a fixed mix of taken and untaken branches before the counter reads.
+// No input or A/B label enters the sequence.
+__attribute__((noinline)) void prepare_history()
+{
+    unsigned repeats = 16;
+    unsigned pattern = 0x9e3779b9U;
+    asm volatile(
+        "1:\n\t"
+        ".rept 64\n\t"
+        "roll $1, %[pattern]\n\t"
+        "jc 2f\n\t"
+        "nop\n\t"
+        "2:\n\t"
+        ".endr\n\t"
+        "dec %[repeats]\n\t"
+        "jnz 1b"
+        : [pattern] "+&r"(pattern), [repeats] "+r"(repeats)
+        :
+        : "cc", "memory");
+}
+
 using Events = std::array<std::array<std::uint32_t, 4>, 16>;
 /// Leave the row untouched on invalid time, missing CPU observations, migration, a schedule change, read
 /// failure, a coverage gap or cycles at or below overhead. A missing event or count above UINT32_MAX
@@ -292,7 +313,7 @@ struct Checks
 template <bool Buffered, void (WorkloadState::*Direct)(unsigned) const = nullptr>
 std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& order,
                            const std::array<unsigned, 2>& rounds, unsigned span, bool regression, Events& row,
-                           Checks& checks, bool fixed, bool probe, bool paired)
+                           Checks& checks, bool fixed, bool probe, bool paired, bool history)
 {
     auto* thread = cyclemeter::detail::ThreadContext::current();
     if (!thread || thread->counters().access() != cyclemeter::CounterAccess::user_space)
@@ -317,6 +338,11 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
             }
             if (regression)
                 workload.prepare_regression(kind, order[index]);
+            if (history)
+            {
+                ++checks.preludes;
+                prepare_history();
+            }
             const unsigned count = rounds[order[index]];
             cyclemeter::Measurement start{};
             cyclemeter::detail::capture_before_block(group, start);
@@ -363,8 +389,10 @@ try
     const std::string_view mode(argv[1]);
     const bool paired = mode == "paired";
     const bool direct = mode == "direct";
-    const bool crossover = mode == "crossover";
-    const bool buffered = mode == "buffered" || paired || direct || crossover;
+    const bool history = mode == "history";
+    const bool crossover = mode == "crossover" || history;
+    const bool phase = mode == "phase";
+    const bool buffered = mode == "buffered" || paired || direct || crossover || phase;
     const bool late = mode == "late" || buffered;
     if (mode != "control" && mode != "fixed" && mode != "probe" && !late)
         return 2;
@@ -373,10 +401,11 @@ try
         return 2;
     WorkloadState workload(kind, false, true);
     const bool positive = std::string_view(argv[5]) == "positive";
-    if (!positive && std::string_view(argv[5]) != "regular")
+    const bool periodic = std::string_view(argv[5]) == "periodic";
+    if (!positive && !periodic && std::string_view(argv[5]) != "regular")
         return 2;
     const std::array<unsigned, 2> rounds{10000, number(argv[3])};
-    if (rounds[1] > 16384)
+    if (rounds[1] > 16384 || (periodic && rounds[1] != 10000))
         return 2;
     const unsigned seed = number(argv[4]);
     // Sweep the entire chain once for memory. Run 48 warm-up calls, then restore one call per window.
@@ -405,10 +434,22 @@ try
         probes[i + (random() & 1U)] = mode == "probe";
     for (unsigned i = 0; i < orders.size(); ++i)
     {
-        // In each 24-group block use the original first orientation for 12
-        // groups, then exchange labels. Every slot sees both sides equally.
-        const unsigned anchor = crossover ? i - i % 24 : i;
-        const bool start = order_for(seed + anchor * 2654435761U).front() != (crossover && i % 24 >= 12);
+        // Balance both orientations for each position modulo eight. The six
+        // sweeps also nearly balance early and late placement (sum 8 vs 7).
+        unsigned anchor = i;
+        bool invert = false;
+        if (phase)
+        {
+            anchor = i % 8;
+            const unsigned sweep = i / 8;
+            invert = sweep == 1 || sweep == 2 || sweep == 4;
+        }
+        else if (crossover)
+        {
+            anchor = i - i % 24;
+            invert = i % 24 >= 12;
+        }
+        const bool start = order_for(seed + anchor * 2654435761U).front() != invert;
         for (unsigned j = 0; j < kWindows; ++j)
             orders[i][j] = start ^ (j & 1U) ^ (j >= 8);
     }
@@ -426,16 +467,25 @@ try
     if (direct)
         capture = kind == Workload::branch ? capture_group<true, &WorkloadState::branch>
                                            : capture_group<true, &WorkloadState::memory>;
+    // Same added work as one extra step in every B window, concentrated in six groups.
+    constexpr std::array<unsigned, 2> burst{10000, 10008};
     for (unsigned g = 0; g < 48; ++g)
     {
-        rejected[g] = capture(kind, workload, orders[g], rounds, span, positive, events[g], checks,
-                              mode == "fixed", probes[g], paired);
+        const auto& steps = periodic && g % 8 == 0 ? burst : rounds;
+        rejected[g] = capture(kind, workload, orders[g], steps, span, positive, events[g], checks,
+                              mode == "fixed", probes[g], paired, history);
         for (unsigned i = 0; i < 16; ++i)
             results[g][i] = events[g][i][0];
     }
     const auto switch_count = checks.ring.finish();
     const unsigned expected = 2 * 48 * 16 / span;
-    const unsigned expected_preludes = paired ? 384U : (mode == "fixed" ? 768U : mode == "probe" ? 24U : 0U);
+    unsigned expected_preludes = 0;
+    if (history || mode == "fixed")
+        expected_preludes = 768;
+    else if (paired)
+        expected_preludes = 384;
+    else if (mode == "probe")
+        expected_preludes = 24;
     if (checks.calls != expected || checks.preludes != expected_preludes)
         return 5;
     const double scale = kind == Workload::memory ? .003 : .015;
