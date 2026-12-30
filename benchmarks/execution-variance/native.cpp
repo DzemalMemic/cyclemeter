@@ -150,30 +150,16 @@ public:
         }
     }
 
-    /// Select between distinct arithmetic instructions using the prepared flags so branch behavior
-    /// contributes to the workload.
-    __attribute__((noinline, aligned(4096))) void branch(unsigned rounds) const
-    {
-        std::uint64_t value = 1;
-        for (unsigned i = 0; i < rounds; ++i)
-        {
-            // Distinct instructions on each path keep a real conditional branch.
-            if (m_flags[i] != 0)
-                asm volatile("addq $3, %0" : "+r"(value) : : "cc");
-            else
-                asm volatile("xorq $7, %0" : "+r"(value) : : "cc");
-        }
-        m_sink = value;
-    }
+    void branch(unsigned rounds) const { branch_range(0, rounds, 1); }
+    void memory(unsigned rounds) const { memory_range(rounds, 0); }
 
-    /// Walks the randomized next pointer chain for the requested number of hops and stores the final cursor
-    /// into the volatile sink to defeat dead code elimination.
-    __attribute__((noinline, aligned(4096))) void memory(unsigned rounds) const
+    // Both halves resume the same loop at the next flag or node.
+    void suffix(Workload kind, unsigned first, unsigned end) const
     {
-        unsigned cursor = 0;
-        for (unsigned i = 0; i < rounds; ++i)
-            cursor = m_nodes[cursor].next;
-        m_sink = cursor;
+        if (kind == Workload::branch)
+            branch_range(first, end, m_sink);
+        else
+            memory_range(end - first, static_cast<unsigned>(m_sink));
     }
 
     /// For branch windows rewrites the first 512 flags to either the original random pattern or an
@@ -194,6 +180,35 @@ public:
     }
 
 private:
+    // Keep one loop address across the intact window, prefix and suffix.
+#if __has_attribute(noclone)
+    __attribute__((noclone))
+#endif
+    __attribute__((noinline, aligned(4096))) void
+    branch_range(unsigned first, unsigned end, std::uint64_t value) const
+    {
+        for (unsigned i = first; i < end; ++i)
+        {
+            // Distinct instructions on each path keep a real conditional branch.
+            if (m_flags[i] != 0)
+                asm volatile("addq $3, %0" : "+r"(value) : : "cc");
+            else
+                asm volatile("xorq $7, %0" : "+r"(value) : : "cc");
+        }
+        m_sink = value;
+    }
+
+#if __has_attribute(noclone)
+    __attribute__((noclone))
+#endif
+    __attribute__((noinline, aligned(4096))) void
+    memory_range(unsigned rounds, unsigned cursor) const
+    {
+        for (unsigned i = 0; i < rounds; ++i)
+            cursor = m_nodes[cursor].next;
+        m_sink = cursor;
+    }
+
     std::array<const void*, 64> cold_lines{};
     std::vector<unsigned char> original_flags;
     /// Align each next-index entry to 64 bytes to space out successive memory locations in the pointer
@@ -310,10 +325,10 @@ struct Checks
 };
 /// Measures one group of 16 windows in spans, wrapping each span with a SwitchGuard, and masks out any span
 /// rejected because a context switch occurred inside.
-template <bool Buffered, void (WorkloadState::*Direct)(unsigned) const = nullptr>
+template <bool Buffered, void (WorkloadState::*Direct)(unsigned) const = nullptr, bool Staged = false>
 std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& order,
                            const std::array<unsigned, 2>& rounds, unsigned span, bool regression, Events& row,
-                           Checks& checks, bool fixed, bool probe, bool paired, bool history)
+                           Checks& checks, bool fixed, bool probe, bool paired, bool history, Events* suffix)
 {
     auto* thread = cyclemeter::detail::ThreadContext::current();
     if (!thread || thread->counters().access() != cyclemeter::CounterAccess::user_space)
@@ -323,13 +338,14 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
     // The buffered variant keeps one group in worker-local scratch. Never carry
     // measurements across a group or skip validation on a switched span.
     alignas(64) std::array<cyclemeter::detail::Sample, kWindows> pending;
+    alignas(64) std::array<cyclemeter::detail::Sample, Staged ? kWindows : 0> tails;
     std::uint8_t rejected = 0;
     for (unsigned first = 0; first < 16; first += span)
     {
         SwitchGuard guard(checks.snapshot());
         for (unsigned index = first; index < first + span; ++index)
         {
-            // Each group has four AB and four BA pairs. Prepare the first slot only,
+            // The paired preparation uses four AB and four BA pairs. Prepare the first slot only,
             // independent of its label. The switch guard also covers this work.
             if (fixed || (index == 6 && probe) || (paired && index % 2 == 0))
             {
@@ -347,7 +363,17 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
             cyclemeter::Measurement start{};
             cyclemeter::detail::capture_before_block(group, start);
             // Resolve the one-call workload before the group, outside both counter boundaries.
-            if constexpr (Direct != nullptr)
+            if constexpr (Staged)
+            {
+                constexpr unsigned prefix = 10000 - 64;
+                work_window(kind, workload, prefix);
+                cyclemeter::Measurement boundary{};
+                cyclemeter::detail::capture_before_block(group, boundary);
+                workload.suffix(kind, prefix, count);
+                tails[index] = cyclemeter::detail::capture_after_block(
+                    boundary, cyclemeter::detail::timestamp_after_block(), group);
+            }
+            else if constexpr (Direct != nullptr)
                 (workload.*Direct)(count);
             else
                 work_window(kind, workload, count);
@@ -372,6 +398,14 @@ std::uint8_t capture_group(Workload kind, WorkloadState& workload, const Order& 
             validate(pending[i], calibration.counters[0], row[i]);
             if (rejected & (1U << (i / 4)))
                 row[i] = {};
+            if constexpr (Staged)
+            {
+                // Keep the raw nested count. Subtracting a calibration here could censor short tails.
+                auto& tail = (*suffix)[i];
+                validate(tails[i], 0, tail);
+                if (!row[i][0] || !tail[0])
+                    row[i] = tail = {};
+            }
         }
     }
     return rejected;
@@ -386,25 +420,36 @@ try
 {
     if (argc != 6)
         return 2;
-    const std::string_view mode(argv[1]);
+    std::string_view mode(argv[1]);
+    const bool retry_switches =
+        mode == "retry-stage" || mode == "retry-crossover" || mode == "retry-alternate";
+    if (retry_switches)
+        mode.remove_prefix(6);
     const bool paired = mode == "paired";
     const bool direct = mode == "direct";
     const bool history = mode == "history";
-    const bool crossover = mode == "crossover" || history;
+    const bool staged = mode == "stage";
+    const bool alternate = mode == "alternate";
+    const bool crossover = mode == "crossover" || history || staged || alternate;
     const bool phase = mode == "phase";
     const bool buffered = mode == "buffered" || paired || direct || crossover || phase;
     const bool late = mode == "late" || buffered;
     if (mode != "control" && mode != "fixed" && mode != "probe" && !late)
         return 2;
     const auto kind = workload_type(argv[2]);
-    if (direct && kind == Workload::arithmetic)
+    if (retry_switches && kind != Workload::memory)
+        return 2;
+    if ((direct || staged) && kind == Workload::arithmetic)
         return 2;
     WorkloadState workload(kind, false, true);
     const bool positive = std::string_view(argv[5]) == "positive";
     const bool periodic = std::string_view(argv[5]) == "periodic";
-    if (!positive && !periodic && std::string_view(argv[5]) != "regular")
+    const bool reverse = staged && std::string_view(argv[5]) == "reverse";
+    if (!positive && !periodic && !reverse && std::string_view(argv[5]) != "regular")
         return 2;
-    const std::array<unsigned, 2> rounds{10000, number(argv[3])};
+    std::array<unsigned, 2> rounds{10000, number(argv[3])};
+    if (staged && (rounds[1] < 10000 || (reverse && rounds[1] != 10001)))
+        return 2;
     if (rounds[1] > 16384 || (periodic && rounds[1] != 10000))
         return 2;
     const unsigned seed = number(argv[4]);
@@ -450,8 +495,10 @@ try
             invert = i % 24 >= 12;
         }
         const bool start = order_for(seed + anchor * 2654435761U).front() != invert;
+        // Strict alternation keeps the middle transition. The 12-group reversal
+        // above still balances which label occupies each position.
         for (unsigned j = 0; j < kWindows; ++j)
-            orders[i][j] = start ^ (j & 1U) ^ (j >= 8);
+            orders[i][j] = start ^ (j & 1U) ^ (!alternate && j >= 8);
     }
     std::array<Events, 48> events{};
     Checks checks;
@@ -464,21 +511,46 @@ try
         warm_up();
     }
     auto capture = buffered ? capture_group<true> : capture_group<false>;
+    std::unique_ptr<std::array<Events, 48>> tails;
+    if (staged)
+    {
+        if (reverse)
+            std::swap(rounds[0], rounds[1]);
+        tails = std::make_unique<std::array<Events, 48>>();
+        capture = capture_group<true, nullptr, true>;
+    }
     if (direct)
         capture = kind == Workload::branch ? capture_group<true, &WorkloadState::branch>
                                            : capture_group<true, &WorkloadState::memory>;
     // Same added work as one extra step in every B window, concentrated in six groups.
     constexpr std::array<unsigned, 2> burst{10000, 10008};
+    std::array<std::uint8_t, 48> initial_masks{};
+    unsigned retries = 0;
     for (unsigned g = 0; g < 48; ++g)
     {
         const auto& steps = periodic && g % 8 == 0 ? burst : rounds;
-        rejected[g] = capture(kind, workload, orders[g], steps, span, positive, events[g], checks,
-                              mode == "fixed", probes[g], paired, history);
+        const auto measure = [&]
+        {
+            return capture(kind, workload, orders[g], steps, span, positive, events[g], checks,
+                           mode == "fixed", probes[g], paired, history, staged ? &(*tails)[g] : nullptr);
+        };
+        initial_masks[g] = rejected[g] = measure();
+        // Two switched quartets already disqualify this group. Repeat it once
+        // without changing its labels, periodic offset or counter requirements.
+        if (retry_switches && __builtin_popcount(initial_masks[g]) >= 2)
+        {
+            ++retries;
+            // validate() leaves an invalid slot untouched. Never inherit a first attempt.
+            events[g] = {};
+            if (staged)
+                (*tails)[g] = {};
+            rejected[g] = measure();
+        }
         for (unsigned i = 0; i < 16; ++i)
             results[g][i] = events[g][i][0];
     }
     const auto switch_count = checks.ring.finish();
-    const unsigned expected = 2 * 48 * 16 / span;
+    const unsigned expected = 2 * (48 + retries) * 16 / span;
     unsigned expected_preludes = 0;
     if (history || mode == "fixed")
         expected_preludes = 768;
@@ -503,6 +575,11 @@ try
         if (std::fwrite(&events[g], sizeof(Events), 1, stdout) != 1)
             return 3;
     }
+    if (staged && std::fwrite(tails->data(), sizeof(Events), tails->size(), stdout) != tails->size())
+        return 3;
+    if (retry_switches &&
+        std::fwrite(initial_masks.data(), 1, initial_masks.size(), stdout) != initial_masks.size())
+        return 3;
     std::printf("%u ring %u %llu ", checks.calls, checks.preludes,
                 static_cast<unsigned long long>(switch_count));
     if (result)

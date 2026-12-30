@@ -13,7 +13,7 @@ from audit import FORMAT
 from calibrated import calibration
 from experiment import FAMILY
 from phase_audit import decisions, replay
-from placement_study import order, physical_order
+from placement_study import order, physical_order, pinned_order
 from residency import PLACEMENT_ARMS
 from residency_audit import SESSIONS, save
 from walsh import critical_indices
@@ -109,6 +109,7 @@ def telemetry(raw, samples, policy):
 
 
 def audit(root, schedule=order):
+    misses = schedule is pinned_order
     if not __debug__:
         raise RuntimeError("audit requires assertions")
     table = (
@@ -149,13 +150,14 @@ def audit(root, schedule=order):
                     phase_indices,
                     lags=True,
                     arms=PLACEMENT_ARMS,
+                    misses=misses,
                 )
                 header = dict(
                     host=host, workload=work, session=n, position=index, policy=policy
                 )
                 for row in rows:
                     physical.append(dict(**header, **row, **stats[row["condition"]]))
-                for row in decisions(results["crossover"], lags=True):
+                for row in decisions(results["crossover"], lags=True, misses=misses):
                     intervals.append(dict(**header, **row))
             print(host, n, "verified", flush=True)
     save(root / "physical.csv", physical)
@@ -165,8 +167,13 @@ def audit(root, schedule=order):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--pinned", action="store_true", help="pinned miss contrast study"
+    )
+    modes.add_argument(
         "--physical", action="store_true", help="paired pinned and offline_fixed blocks"
     )
     args = parser.parse_args()
-    audit(args.root, physical_order if args.physical else order)
+    schedule = physical_order if args.physical else order
+    audit(args.root, pinned_order if args.pinned else schedule)

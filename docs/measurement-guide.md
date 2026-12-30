@@ -325,6 +325,91 @@ workload. The negative power mean gives faster windows more influence. Check
 the untrimmed totals and the slowest eighth alongside the calibrated result.
 This offline diagnostic cannot change an `INCONCLUSIVE` verdict.
 
+When you know which part changed, measure both the whole window and
+that part. The [suffix study](benchmarks/execution-variance/stage/README.md)
+measures the final 64 steps of a 10000-step baseline and gives the
+change in their cost as a percentage of the whole baseline. For example,
+an extra 36 cycles in a 360000-cycle window contributes 0.01%. A change
+earlier in the window could offset that cost or increase it further.
+Keep the whole-window verdict, including `INCONCLUSIVE`, and check an
+unsplit control to quantify the probe's effect. This is an experimental
+benchmark protocol. The CLI does not automatically locate a changed loop.
+
+For the memory benchmark, [one optional retry](benchmarks/execution-variance/stage/retry/README.md)
+can recover a group lost to thread switches. The driver repeats all 16
+windows once if at least two quartets were interrupted. It charges that
+time to the original budget and keeps both switch masks. Check coverage
+per condition, especially A/A. A recovered group only helps the process
+pass when it crosses the 44-group minimum.
+
+When another process keeps a physical core busy, the Linux stage
+benchmark accepts [spare SMT pairs](benchmarks/execution-variance/stage/placement/README.md).
+For example, `branch 3 1 --spare 2 0` starts on CPU 3 and can move
+future rounds to CPU 2 after two consecutive observations of higher
+load on the first pair. Check the host's sibling IDs first. Placement
+time counts toward the budget. The driver keeps all attempts and
+leaves the A/A and A/B criteria unchanged. Omit `--spare` when the
+test must stay on one core.
+
+Add [`--direct`](benchmarks/execution-variance/stage/placement/direct/README.md)
+to `--spare` to check competition before collecting samples. The first
+round pays for two 60 ms observations. A busy SMT sibling alone then
+leaves the benchmark on its current CPU. Both threads still count
+when choosing a destination. Compare `first_cpu` with the requested
+CPU for the initial choice and use `core_moves` for later changes.
+Do not interpret more valid processes as a guarantee of a narrower
+confidence interval.
+
+Add [`--steady`](benchmarks/execution-variance/stage/steady/README.md)
+to both the stage driver and its audit to check how cycle cost changes
+with loop length. It adds four separately timed conditions per session.
+Use `crossover / extra / whole` for the physical 10000 versus 10001
+comparison. Compare `walsh` and `steady` on the same attempts to see
+how the interval and the process estimate affect resolution. Check
+`total` and `slow` for costs concentrated in a subset of windows.
+The A/A columns `uniform_plus` and `uniform_minus` simulate exact
+cycle shifts of ±0.01%. Neither these columns nor the diagnostic
+channels override an `INCONCLUSIVE` whole-loop result.
+
+To test sensitivity to A/B order, add
+[`--alternate`](benchmarks/execution-variance/stage/alternate/README.md)
+to the stage driver and audit. It adds four separately timed conditions
+with alternating labels through the entire group. Compare `whole` rows
+for `crossover` and `alternate`. Check `branch_delta_sd` for variation
+in the B minus A miss difference and `width_pp` for cycle uncertainty.
+Changing the preceding workload can change the measured cost. Report
+both schedules and retain each original verdict. The lag-8 contrast
+needed for `steady` is unavailable under strict alternation.
+
+For the [odd-distance analysis](benchmarks/execution-variance/stage/center/README.md),
+add `--odd-lags` to the offline `stage_audit.py` command with
+`--steady --alternate`. It compares opposite labels three, five and
+seven windows apart. Compare `odd_sign` with `whole` and `odd_walsh`
+with `walsh` on the same alternating capture. The sign interval
+depends on the spacing of process votes around the median. Check
+`central_span_pp` alongside `outer_span_pp` when the standard
+deviation falls but the interval widens. Keep the primary decision
+and check `total` and `slow` for occasional expensive windows.
+
+For [recurring slowdowns](benchmarks/execution-variance/stage/bursts/README.md),
+add `--bursts` to the same offline command with `--odd-lags`. The audit
+reports `offset_0` through `offset_7` for each intact schedule's A/A,
+extra step, periodic and larger regression conditions. Each offset
+uses the original group number modulo eight. The `balanced` estimate
+weights the eight log ratios equally per process. A local detection
+identifies a recurring position. It cannot establish the cost of the
+whole loop. Keep `whole` as the primary verdict and inspect `total`
+and `slow` for delays that move between positions.
+
+The [miss-count study](benchmarks/execution-variance/miss-contrast/README.md)
+asks how small a uniform cycle change would be visible if branch or
+cache misses stayed fixed. Its `plus` and `minus` columns describe a
+simulated shift. Look at the primary cycle result first for measured
+code. A small systematic difference in misses can pass the miss check
+and mask a real slowdown. A physical change therefore needs primary
+confirmation before the conditional diagnostic can report it. Always
+inspect periodic costs and slow windows separately.
+
 The [CPU placement study](benchmarks/execution-variance/placement/README.md)
 compares a pinned task with private core scheduling, a utilization hint
 and controlled load on the SMT sibling or another core. Check accepted

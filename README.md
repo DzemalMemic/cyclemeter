@@ -121,6 +121,98 @@ in the same session with the primary check. Unresolved changes remain
 
 ![CPU placement, endpoint frequency and cycle sensitivity](docs/benchmarks/execution-variance/placement/placement.png)
 
+### Can Cyclemeter detect one extra step in 10000?
+
+In [six physical sessions on each CPU](docs/benchmarks/execution-variance/stage/README.md),
+measuring the final steps detected periodic extra work in **6/6 Intel
+branching sessions** and **4/6 AMD memory sessions**. The median local
+contributions were +0.00926% and +0.01047% of the full baseline.
+The intact loop detected the periodic change in **0/6 on both CPUs**.
+Two AMD sessions stayed `INCONCLUSIVE` after too many context switches.
+The extra probe changes execution, so keep the intact result when
+judging the whole operation.
+
+![Local and whole-window cycle intervals for steady, periodic and reversed work](docs/benchmarks/execution-variance/stage/intervals.png)
+
+In a [follow-up on interrupted groups](docs/benchmarks/execution-variance/stage/retry/README.md),
+one optional retry recovered **124 of 319** otherwise lost AMD process
+votes. The final steps detected periodic extra work in 5/6 AMD sessions
+and 6/6 Intel sessions. The intact loop detected it in 3/6 and 1/6
+respectively. The AMD split A/A control missed the 90% coverage gate
+in session 6, leaving its split comparisons `INCONCLUSIVE`.
+
+In [six controlled A/A sessions per CPU](docs/benchmarks/execution-variance/stage/placement/README.md),
+a competing process on the same logical CPU left Intel with **0 valid
+votes out of 2453**. Allowing the Linux benchmark to move between
+rounds recovered **3159 out of 3373**. AMD collected **39.2% more**
+valid votes. Median intervals widened where both policies produced
+intervals, so fixed placement remains the default.
+
+In six separate A/B sessions per CPU under normal load, neither host
+needed a move. The final steps detected periodic extra work in 6/6
+sessions on both CPUs. The intact loop detected it in 5/6 AMD and
+0/6 Intel sessions. One steady extra step in 10000 remained
+`INCONCLUSIVE` for the intact loop in all 12 sessions.
+
+A [four-policy follow-up](docs/benchmarks/execution-variance/stage/placement/direct/README.md)
+compared the original adaptive policy with checking **direct CPU
+competition** before the first sample. With only a busy SMT sibling,
+the new policy stayed on the primary CPU. Median A/A interval widths
+fell **36.8% on AMD** and **15.7% on Intel** relative to the earlier
+adaptive rule in the same experiment. Same-CPU contention on Intel
+showed no consistent narrowing.
+
+In the new normal-load A/B series, the intact loop detected periodic
+extra work in 6/6 AMD and 0/6 Intel sessions. Neither host changed
+cores. A steady extra step per 10000 remained `INCONCLUSIVE` in all
+12 intact-loop comparisons. A 0.01% change in step count does not
+guarantee a 0.01% change in cycles.
+
+A [whole-loop study](docs/benchmarks/execution-variance/stage/steady/README.md)
+compared 10000 steps with 10001. An offline diagnostic narrowed the
+median interval **24.6% on AMD** and **18.4% on Intel**. The physical
+change remained `INCONCLUSIVE` in all 12 intact comparisons. In a
+separate replay with exactly +0.01% added to B cycles, the diagnostic
+resolved 5/6 AMD and 1/6 Intel sessions. The primary interval resolved
+4/6 and 1/6 respectively.
+
+[Strict A/B alternation](docs/benchmarks/execution-variance/stage/alternate/README.md)
+reduced the spread of Intel A/A branch-miss differences by **22.3%**
+and narrowed the primary A/A cycle interval by **12.0%**. With one
+extra step, the interval widened by **5.7%**. Both schedules detected
+the larger Intel regression in 6/6 sessions and the extra step in 0/6.
+The alternative is opt-in.
+
+In [six fresh Intel sessions](docs/benchmarks/execution-variance/stage/center/README.md),
+the votes around the median spread out even as the overall variation
+fell. Comparing windows three, five and seven positions apart narrowed
+the median sign interval by **9.9%** on the same alternating captures.
+The extra step in the full loop remained `INCONCLUSIVE` in all six.
+This offline diagnostic leaves the primary decision unchanged.
+
+### What if the slowdown recurs every eighth group?
+
+In [six new sessions per host](docs/benchmarks/execution-variance/stage/bursts/README.md),
+the mirrored schedule detected eight extra steps at the affected
+position in **5/6 Intel** and **6/6 AMD** sessions. The primary
+whole-loop test detected that periodic change in 0/6 and 6/6,
+respectively. One extra step in every window remained `INCONCLUSIVE`
+on both hosts. The optional `--bursts` audit leaves the primary
+verdict and slow-window checks intact.
+
+### Can Cyclemeter resolve 0.01% when miss counts stay fixed?
+
+In [six pinned sessions per CPU](docs/benchmarks/execution-variance/miss-contrast/README.md),
+the new offline diagnostic resolved both simulated ±0.01% shifts in
+**6/6 Intel branching sessions and 0/6 AMD memory sessions**. The
+primary cycle interval resolved both directions in 0/6 on each host.
+The replay kept miss counts fixed. A small change in misses alone could
+suggest a change in cycles, so the diagnostic cannot override
+`INCONCLUSIVE`. The primary check caught the larger physical regression
+in all 12 sessions.
+
+![Session thresholds for uniform cycle changes at fixed miss counts](docs/benchmarks/execution-variance/miss-contrast/resolution.png)
+
 ### What happened with the SMT sibling offline?
 
 In the [physical isolation study](docs/benchmarks/execution-variance/placement/physical/README.md),

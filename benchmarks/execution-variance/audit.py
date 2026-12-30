@@ -11,7 +11,7 @@ import tarfile
 
 import numpy as np
 
-from run import mirrored_labels
+from run import mirrored_labels, retry_count
 from variation import metrics
 from estimate import mask, evaluate
 from experiment import BUDGET, CASES, SEED, summarize
@@ -44,9 +44,11 @@ def unpack(raw, mode, seed, host):
     arr = np.frombuffer(base64.b64decode(raw, validate=True), dtype=FORMAT)
     assert arr.shape == (48,)
     labels = ((arr["labels"][:, None] >> np.arange(16)) & 1).astype(bool)
-    toggles = (np.arange(16) % 2 == 1) ^ (np.arange(16) >= 8)
+    toggles = np.arange(16) % 2 == 1
+    if mode != "alternate":
+        toggles ^= np.arange(16) >= 8
     assert np.array_equal(labels, labels[:, :1] ^ toggles)
-    if mode in ("crossover", "history"):
+    if mode in ("crossover", "history", "alternate"):
         blocks = labels.reshape(2, 24, 16)
         assert (blocks[:, :12] == blocks[:, :1]).all()
         assert (blocks[:, 12:] != blocks[:, :1]).all()
@@ -80,23 +82,24 @@ def unpack(raw, mode, seed, host):
 
 # Replays one session's JSONL, grouping attempts by mode and case while re-checking seeds, backend
 # markers and expected call counts until each group reaches the time budget.
-def read_session(data, host, n, arms=None):
+def read_session(data, host, n, arms=None, *, retry_switches=False, sweep=()):
     if arms is None:
         arms = ["control", "fixed", "positive_control", "positive_fixed", "probe"]
     rows = {
         (m, c): []
         for m in arms
         for c in CASES
-        if (not m.startswith(("positive_", "periodic_")) or c == 10001)
+        if (not m.startswith(("positive_", "periodic_", "reverse_")) or c == 10001)
         and (m != "probe" or c == 10000)
     }
+    rows.update({("crossover", steps): [] for steps in sweep})
     elapsed = dict.fromkeys(rows, 0.0)
     rng = random.Random(SEED + 54800 + n)
     stream = iter(data.splitlines())
     while min(elapsed.values()) < BUDGET:
         keys = [k for k in rows if elapsed[k] < BUDGET]
         rng.shuffle(keys)
-        seeds = {c: rng.randrange(1, 2**32) for c in CASES}
+        seeds = {c: rng.randrange(1, 2**32) for c in (*CASES, *sweep)}
         schedules = {}
         for key in keys:
             m, c, seed, t, v, marker, raw = json.loads(next(stream))
@@ -104,8 +107,23 @@ def read_session(data, host, n, arms=None):
             assert marker[0] == ("AnonHugePages 2048" if host == "amd" else "")
             assert v is None or math.isfinite(v)
             mode = m.removeprefix("positive_").removeprefix("periodic_")
-            assert marker[1] == expected_checks(host, mode)
-            assert len(marker) == 5 and marker[2] == "ring"
+            if mode in ("stage", "reverse_stage"):
+                # The first frame is the original crossover packet. The suffix
+                # shares its order and switch masks, without a second header.
+                packet = base64.b64decode(raw, validate=True)
+                size = 48 * FORMAT.itemsize
+                raw = base64.b64encode(packet[:size])
+                suffix = np.frombuffer(packet[size:], dtype="<u4").reshape(48, 16, 4)
+                mode = "crossover"
+            else:
+                suffix = None
+            assert len(marker) == 5 + int(retry_switches) and marker[2] == "ring"
+            expected = expected_checks(host, mode)
+            if retry_switches:
+                assert host == "amd" and mode in ("crossover", "alternate")
+                masks = base64.b64decode(raw, validate=True)[3 :: FORMAT.itemsize]
+                expected += 8 * retry_count(marker[5], masks, marker[4])
+            assert marker[1] == expected
             assert (
                 marker[3]
                 == {
@@ -116,6 +134,7 @@ def read_session(data, host, n, arms=None):
                     "buffered": 0,
                     "direct": 0,
                     "crossover": 0,
+                    "alternate": 0,
                     "history": 768,
                     "mirrored": 0,
                     "phase": 0,
@@ -125,15 +144,30 @@ def read_session(data, host, n, arms=None):
             d, s, assignment, lost = unpack(raw, mode, seed, host)
             span = 16 if host == "intel" else 4
             assert isinstance(marker[4], int) and 0 <= lost // span <= marker[4] < 4096
+            # Undo the different second half only for the shared-seed check.
+            # Keep the actual measured signs for all estimates and masks.
+            comparison = s
+            if mode == "alternate":
+                comparison = s.copy()
+                comparison[:, 8:] *= -1
             # Phase shares only the first anchor. Buffered shares both.
             if "crossover" in arms and mode != "mirrored":
-                anchors = s[:1] if "phase" in arms else s[::24]
+                anchors = comparison[:1] if "phase" in arms else comparison[::24]
                 assert np.array_equal(
                     schedules.setdefault((c, "anchors"), anchors), anchors
                 )
-            key_schedule = (c, mode in ("crossover", "history"))
-            assert np.array_equal(schedules.setdefault(key_schedule, s), s)
-            rows[key].append((t, v, d, s, assignment, lost, marker[4]))
+            key_schedule = (c, mode in ("crossover", "history", "alternate"))
+            assert np.array_equal(
+                schedules.setdefault(key_schedule, comparison), comparison
+            )
+            record = (t, v, d, s, assignment, lost, marker[4])
+            if suffix is not None:
+                assert not suffix[d[..., 0] == 0].any()
+                assert np.array_equal(d[..., 0] > 0, suffix[..., 0] > 0)
+                record += (suffix,)
+            if retry_switches:
+                record += (marker[5],)
+            rows[key].append(record)
             elapsed[key] += t
     assert next(stream, None) is None
     return rows

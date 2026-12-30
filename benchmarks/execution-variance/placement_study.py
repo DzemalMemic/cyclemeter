@@ -109,11 +109,16 @@ def capture_block(work, n, policy, cpus):
             time.sleep(20)
 
 
-def study(work, cpus):
+def pinned_order(n):
+    """Repeat only the unmodified CPU affinity reference for the miss study."""
+    return ("pinned",)
+
+
+def study(work, cpus, schedule=order):
     check_cpus(*cpus)
     root = Path.cwd()
     print("Preflight", work, cpus, flush=True)
-    for policy in POLICIES:
+    for policy in schedule(1):
         folder = root / policy / work
         folder.mkdir(parents=True)
         for name in ("native", "smt_exec"):
@@ -131,7 +136,7 @@ def study(work, cpus):
     for n in range(1, 7):
         if n > 1:
             time.sleep(20)
-        for policy in order(n):
+        for policy in schedule(n):
             folder = root / policy / work
             print("Session", n, policy, "started", flush=True)
             try:
@@ -149,5 +154,12 @@ if __name__ == "__main__":
     parser.add_argument("cpu", type=int)
     parser.add_argument("sibling", type=int)
     parser.add_argument("other", type=int)
+    parser.add_argument(
+        "--pinned", action="store_true", help="only the pinned reference"
+    )
     args = parser.parse_args()
-    study(args.work, (args.cpu, args.sibling, args.other))
+    study(
+        args.work,
+        (args.cpu, args.sibling, args.other),
+        pinned_order if args.pinned else order,
+    )

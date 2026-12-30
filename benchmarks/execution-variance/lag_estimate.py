@@ -1,4 +1,4 @@
-"""A cycle-only diagnostic for the mirrored 16-window A/B schedule."""
+"""Cycle-only contrasts for 16-window A/B schedules."""
 
 import numpy as np
 
@@ -12,12 +12,12 @@ PROFILES = {
 }
 
 
-def lag_residuals(events, signs, center, scale):
+def lag_residuals(events, signs, center, scale, *, lags=LAGS):
     """Return one bounded mean log residual per process and within-group lag."""
     valid = mask(events)
     logs = np.log(np.maximum(events[..., 0], 1).astype(float))
     columns = []
-    for lag in LAGS:
+    for lag in lags:
         left, right = slice(None, -lag), slice(lag, None)
         paired = (
             valid[:, :, left]

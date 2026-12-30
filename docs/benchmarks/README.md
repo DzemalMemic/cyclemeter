@@ -3,6 +3,15 @@
 [How the estimators work](../short-operations.md) explains batch costs and adaptive A/A calibration.
 The [measurement guide](../measurement-guide.md) connects the experiments to the library and CLI.
 
+[Measuring the last 64 steps](execution-variance/stage/README.md)
+compares whole-window and local cycle changes for steady, reversed and
+intermittent extra work on Intel branching and AMD memory.
+
+[Cycle changes at comparable miss counts](execution-variance/miss-contrast/README.md)
+compares primary and offline intervals on identical pinned captures.
+It includes physical controls and replays where small changes in misses
+obscure a uniform slowdown.
+
 [Physical SMT isolation and frequency limits](execution-variance/placement/physical/README.md)
 compares paired references and offline siblings on Intel and AMD. It includes
 clock readings, restoration checks and physical and simulated changes.

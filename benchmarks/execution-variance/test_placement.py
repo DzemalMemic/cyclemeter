@@ -20,6 +20,10 @@ with mock.patch.object(
 
 
 class OrderTests(unittest.TestCase):
+    def test_pinned_study_uses_only_the_reference_in_every_session(self):
+        for n in range(1, 7):
+            self.assertEqual(ps.pinned_order(n), ("pinned",))
+
     def test_every_session_is_a_permutation_of_the_six_policies(self):
         for n in range(1, 7):
             self.assertEqual(set(ps.order(n)), set(ps.POLICIES))

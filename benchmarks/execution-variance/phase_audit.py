@@ -22,6 +22,7 @@ from intermittent import (
     uniform_replay,
 )
 from lag_estimate import lag_votes, miss_correlation
+from miss_contrast import STRESS_CASES, check_miss_shifts
 from residency import HISTORY_ARMS, MIRRORED_ARMS, PHASE_ARMS, PLACEMENT_ARMS
 from residency_audit import PROFILE, SESSIONS, save, verified_conditions, verify_files
 from walsh import critical_indices
@@ -117,6 +118,7 @@ def score(
     record=None,
     *,
     lags=False,
+    misses=False,
 ):
     """Retain the sign interval for captured votes and separate Walsh diagnostics."""
     if record is None:
@@ -124,10 +126,12 @@ def score(
         record = dict(low_pct=low, median_pct=mid, high_pct=high, width_pp=high - low)
     data["sign", label] = votes, record
     estimates = channels(events, signs, votes, work, weights)
-    if lags:
+    if lags or misses:
         estimates["lags"] = lag_votes(events, signs, estimates["calibrated"], work)
     for name, changes in estimates.items():
         data[name, label] = changes, bounds(changes, indices)
+    if misses:
+        check_miss_shifts(data, label, events, signs, work, estimates["lags"], indices)
     if label in ("aa", "periodic", "burst_replay"):
         for i, name in enumerate(OFFSETS):
             changes = phase_vote(events, signs, PROFILE[work], i)
@@ -213,7 +217,16 @@ def matched_costs(plain, mirrored):
 
 
 def replay(
-    root, work, n, weights, indices, phase_indices, *, lags=False, arms=PHASE_ARMS
+    root,
+    work,
+    n,
+    weights,
+    indices,
+    phase_indices,
+    *,
+    lags=False,
+    arms=PHASE_ARMS,
+    misses=False,
 ):
     """Verify capture integrity before computing any diagnostic or injecting a delay."""
     results = {arm: {} for arm in arms}
@@ -291,6 +304,7 @@ def replay(
             phase_indices,
             record,
             lags=lags,
+            misses=misses,
         )
         if lags and label == "aa":
             item["lag_miss_r"] = miss_correlation(
@@ -311,6 +325,7 @@ def replay(
                     indices,
                     phase_indices,
                     lags=lags,
+                    misses=misses,
                 )
     if arms == MIRRORED_ARMS:
         paired = matched_costs(*(aa_rows[arm] for arm in arms))
@@ -327,17 +342,21 @@ def replay(
     return physical, results
 
 
-def decisions(data, *, lags=False):
+def decisions(data, *, lags=False, misses=False):
     """Require the primary A/A and the matching channel A/A to cover zero."""
     missing = (None, bounds(None, {}))
     primary = centered(data.get(("sign", "aa"), missing)[1])
     estimates = (*CHANNELS, "lags") if lags else CHANNELS
+    if misses:
+        estimates = (*estimates, "conditional")
     for channel in (*estimates, *OFFSETS):
         baseline = data.get((channel, "aa"), missing)[1]
         eligible = primary and centered(baseline)
         labels = (
             ("aa", "periodic", "burst_replay") if channel in OFFSETS else CONDITIONS
         )
+        if channel == "conditional":
+            labels = (*labels, *STRESS_CASES)
         for label in labels:
             changes, trial = data.get((channel, label), missing)
             status = "INCONCLUSIVE"
@@ -345,6 +364,12 @@ def decisions(data, *, lags=False):
                 status = "CENTERED" if label == "aa" else signal(baseline, trial)
             elif label == "aa" and trial["low_pct"] is not None and not centered(trial):
                 status = "A/A OUTSIDE ZERO"
+            # A residual can move on miss drift alone. Only the unchanged-miss
+            # replay below is a standalone test of conditional sensitivity.
+            if channel == "conditional" and label != "aa":
+                raw = data.get(("sign", label), missing)[1]
+                if signal(data.get(("sign", "aa"), missing)[1], raw) != "DETECTED":
+                    status = "INCONCLUSIVE"
             item = dict(
                 channel=channel,
                 condition=label,
@@ -370,6 +395,9 @@ def decisions(data, *, lags=False):
                 item["offset_plus_008"] = (
                     uniform_replay(baseline, 0.08) if eligible else "INCONCLUSIVE"
                 )
+            if misses:
+                for key in ("miss_low", "miss_median", "miss_high"):
+                    item[key] = trial.get(key)
             yield item
 
 

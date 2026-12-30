@@ -16,11 +16,15 @@ from residency import (
 from run import observe, session
 
 
-def checked(mode, work, case, seed, *, launcher=()):
+def checked(mode, work, case, seed, *, launcher=(), retry_switches=False):
     """Charge retries of failed pre-capture huge-page allocations to this condition."""
     start = time.monotonic()
     for attempt in range(9):
         try:
+            if retry_switches:
+                return observe(
+                    mode, work, case, seed, launcher=launcher, retry_switches=True
+                )
             if launcher:
                 return observe(mode, work, case, seed, launcher=launcher)
             return observe(mode, work, case, seed)
