@@ -25,15 +25,14 @@ def read(file):
 
 
 # Draws a titled multi-column figure where each column shows a horizontal bar per label over a
-# shared scale, rendering an Insufficient coverage note for missing values and writing the resulting
-# PNG to disk.
-def panels(title, note, labels, columns, filename):
+# shared scale. Missing values default to an Insufficient coverage note.
+def panels(title, note, labels, columns, filename, *, gap_labels=None, wspace=0.31):
     height = 1.85 + len(labels) * 0.48
     fig, axes = plt.subplots(1, len(columns), figsize=(11, height))
     fig.subplots_adjust(
         left=0.235,
         right=0.924,
-        wspace=0.31,
+        wspace=wspace,
         top=1 - 1.25 / height,
         bottom=0.35 / height,
     )
@@ -55,7 +54,12 @@ def panels(title, note, labels, columns, filename):
                 )
             if value is None:
                 ax.text(
-                    0, i, "Insufficient coverage", va="center", color=MUTED, fontsize=10
+                    0,
+                    i,
+                    (gap_labels or {}).get((header, label), "Insufficient coverage"),
+                    va="center",
+                    color=MUTED,
+                    fontsize=10,
                 )
                 continue
             ax.barh(i, scale, height=0.59, color=PALE)
@@ -176,6 +180,37 @@ def tools():
         labels,
         columns,
         "six-tools.png",
+    )
+    overview(names, labels, scores)
+
+
+def overview(names, labels, scores):
+    """Compare A/B precision with cycle repeatability in a separate QuickSort study."""
+    spread = {
+        (row["host"], row["tool"]): float(row["cycles_mad_pct"])
+        for row in read("../quicksort/summary.csv")
+        if row["tool"] != "clock" and row["status"] == "OK"
+    }
+    # On Intel, ankerl::nanobench measured reference cycles instead of core cycles.
+    spread["intel", "ankerl"] = None
+    columns = []
+    intel_header = "Intel · cycle MAD (%)"
+    for header, values, scale in [
+        ("A/B width index", scores, 1.2),
+        ("AMD · cycle MAD (%)", [spread["amd", name] for name in names], 1.6),
+        (intel_header, [spread["intel", name] for name in names], 1.6),
+    ]:
+        lowest = min(value for value in values if value is not None)
+        colors = [TEAL if value == lowest else BLUE for value in values]
+        columns.append((header, values, scale, colors, ".4f"))
+    panels(
+        "A/B precision and QuickSort cycle stability",
+        "Teal marks the lowest value in each column. MAD is the median absolute deviation relative to the median cycle count.",
+        labels,
+        columns,
+        "../benchmark-overview.png",
+        gap_labels={(intel_header, "ankerl::nanobench"): "Reference cycles"},
+        wspace=0.48,
     )
 
 

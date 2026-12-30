@@ -1,11 +1,65 @@
 # Cyclemeter
 
-Cyclemeter measures CPU cycles, instructions and latency in named blocks of C++ code.
-Use paired measurements to check whether a change made a block more expensive.
+Measure **CPU cycles, retired instructions and latency** inside a named block of C++ code.
+Compare two versions of the same block and get a confidence interval for the change in cycles.
 
-[Start measuring](docs/measurement-guide.md) · [How the code works](docs/measurement-internals.md) · [Read a report](docs/report-reference.md) · [Short operations](docs/short-operations.md)
+[Try the CSV parser](#try-the-csv-parser-demo) · [Start measuring](docs/measurement-guide.md) · [Compare six tools](#six-tools-at-a-glance) · [Benchmark overview](#benchmark-overview)
 
-[Benchmark overview](#benchmark-overview) · [Quality study](docs/benchmarks/quality/README.md) · [Run the comparison](docs/benchmarks/tuning/README.md#reproduction)
+## Why Cyclemeter?
+
+- **Find the cost of a code change.** Measuring our [CSV parser by stage](#measure-the-parser-by-stage)
+  exposed a redundant digit scan. Removing it saved **3365 cycles per 256 records (11.55%)**
+  on a Ryzen 5 3600XT while keeping the same input validation.
+- **Measure a hot path selectively.** Mark a region with `CYCLEMETER_BEGIN` and `CYCLEMETER_END`
+  or use the [LLVM pass](docs/compiler-instrumentation.md). [Sample each region](#sampling-one-region-at-a-different-rate)
+  at its own rate to limit the cost of collecting counters.
+- **Check the noise first.** The [comparison workflow](docs/measurement-guide.md#run-a-comparison)
+  measures the baseline against itself (A/A) before comparing the candidate (A/B).
+  If the evidence is too weak to decide, the result stays `INCONCLUSIVE`.
+
+### Six tools at a glance
+
+- **Narrowest A/B intervals overall.** In the [A/B study](docs/benchmarks/adaptive-windows/six-tools/README.md),
+  Cyclemeter ranked first among the four tools that covered every CPU and workload
+  combination. Across 32 matched comparisons, its normalized interval width was
+  **0.9248**, followed by **0.9418** for ankerl::nanobench.
+- **Lowest observed median latency on both CPUs.** In a separate
+  [QuickSort study](docs/benchmarks/quicksort/README.md) on 10000 integers,
+  Cyclemeter recorded **505.81 µs on AMD** and **646.28 µs on Intel**.
+  The Intel gap to Google Benchmark was just **0.56 µs**. These results do not
+  establish a statistically significant speed advantage.
+
+| Tool | A/B intervals | Width index ↓ | AMD QuickSort (µs) ↓ | Intel QuickSort (µs) ↓ |
+| --- | ---: | ---: | ---: | ---: |
+| **Cyclemeter RDPMC** | 35/36 | **0.9248** | **505.81** | **646.28** |
+| ankerl::nanobench | 35/36 | 0.9418 | 512.83 | 648.51 |
+| Google Benchmark | 35/36 | 1.0168 | 514.36 | 646.83 |
+| PAPI | 35/36 | 1.0678 | 513.31 | 649.02 |
+| perf stat | 11/36 | — | 999.18 | 665.85 |
+| LIKWID Marker API | 7/36 | — | 984.32 | 650.22 |
+
+Both studies used six sessions per CPU and 18 seconds per method and condition.
+The A/B study covered arithmetic, branching and memory on a Ryzen 5 3600XT and a
+Core i7-7500U. A lower width index means a tighter estimate, and a dash means
+insufficient coverage. CPU frequency was not locked during QuickSort.
+
+![Cyclemeter led on A/B interval width. Google Benchmark had the lowest QuickSort cycle spread on AMD and perf stat on Intel.](docs/benchmarks/benchmark-overview.png)
+
+**Cycle stability.** Google Benchmark had the lowest QuickSort cycle spread on AMD
+(0.6514% vs 0.7396% for Cyclemeter). On Intel, perf stat led (1.3414% vs 1.4091%).
+We excluded ankerl::nanobench from the Intel stability ranking because it counted
+reference cycles on that CPU. Cyclemeter's first ten sorts on each CPU
+differed by just [one retired instruction](docs/benchmarks/quicksort/first-ten.csv).
+
+[QuickSort data](docs/benchmarks/quicksort/summary.csv) · [A/B data](docs/benchmarks/adaptive-windows/six-tools/comparison.csv)
+
+**Detection limit.** A uniform 0.01% increase in cycles is still difficult to detect.
+In the six-tool study, standard Cyclemeter detected 6 of 36 simulated increases at
+that level. The other 30 were `INCONCLUSIVE`.
+In a [separate Cyclemeter-only study](docs/benchmarks/tuning/README.md), adaptive windows
+detected 17 of 36. In that study, all 72 A/A intervals included zero.
+
+[How the code works](docs/measurement-internals.md) · [Read a report](docs/report-reference.md) · [Short operations](docs/short-operations.md) · [Quality study](docs/benchmarks/quality/README.md) · [Run the comparison](docs/benchmarks/tuning/README.md#reproduction)
 
 ## Try the CSV parser demo
 

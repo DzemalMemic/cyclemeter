@@ -110,7 +110,9 @@ time per tick. The `p999_ns` and `p9999_ns` columns record p99.9 and p99.99.
 
 ## Reproduction
 
-Regenerate the three figures from the repository root with Python 3.10+ and Matplotlib.
+Regenerate the three study figures and the [README comparison](../benchmark-overview.png)
+from the repository root with Python 3.10+ and Matplotlib. The comparison also uses
+the [QuickSort summary](../quicksort/summary.csv).
 The plotting script checks the four normalized width scores against matched sessions.
 
 ```sh
