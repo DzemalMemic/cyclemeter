@@ -53,6 +53,8 @@ public:
 
     /// Give the owning capture path access to the group whose read cost was calibrated for this thread.
     CounterGroup& counters() noexcept { return m_counters; }
+    std::size_t cycles_slot() const noexcept { return m_cycles_slot; }
+    std::size_t instructions_slot() const noexcept { return m_instructions_slot; }
     /// Let reporting code inspect the worker's access and slot availability without taking a new sample.
     const CounterGroup& counters() const noexcept { return m_counters; }
 
@@ -312,6 +314,7 @@ private:
     std::uint64_t m_worker_id = 0;
     CounterGroup m_counters;
     std::size_t m_cycles_slot;
+    std::size_t m_instructions_slot;
     std::size_t m_kernel_cycles_slot;
     std::uint32_t m_exact_samples_per_region;
 

@@ -56,23 +56,26 @@ DistributionSummary detail::summarize_distribution(const Tally& tally, const His
     summary.percentiles_exact = !sorted.empty();
     // Select the nearest rank from complete retained values or clamp a histogram estimate to the measured
     // extrema, then convert the units.
-    const auto percentile = [&](std::uint64_t percent)
+    const auto percentile = [&](std::uint64_t basis_points)
     {
         if (summary.percentiles_exact)
         {
-            const std::uint64_t rank = (percent * range.samples + 99) / 100;
+            const std::uint64_t rank = (basis_points * range.samples + 9999) / 10000;
             return static_cast<double>(sorted[static_cast<std::size_t>(rank - 1)]) * unit;
         }
         const double estimate =
-            static_cast<double>(histogram.value_at_quantile(static_cast<double>(percent) / 100));
+            static_cast<double>(histogram.value_at_quantile(static_cast<double>(basis_points) / 10000));
         return std::clamp(estimate, range.minimum, range.maximum) * unit;
     };
 
     summary.minimum = range.minimum * unit;
     summary.mean = range.mean * unit;
-    summary.median = percentile(50);
-    summary.p90 = percentile(90);
-    summary.p99 = percentile(99);
+    summary.median = percentile(5000);
+    summary.p90 = percentile(9000);
+    summary.p95 = percentile(9500);
+    summary.p99 = percentile(9900);
+    summary.p999 = percentile(9990);
+    summary.p9999 = percentile(9999);
     summary.maximum = range.maximum * unit;
 
     if (summary.percentiles_exact)

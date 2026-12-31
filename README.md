@@ -130,6 +130,17 @@ target_link_libraries(my_app PRIVATE cyclemeter::cyclemeter)
 The [standalone parser CMake project](examples/parser_demo/CMakeLists.txt) uses
 the same installed package.
 
+### Choose what to measure
+
+- Use a named region for compensated statistics. Use the [leaf API](docs/measurement-quality.md#leaf-measurement-api)
+  to get raw values directly, including a mode that reads cycles and instructions without a clock.
+- For a request spanning several workers, [join completed stages](docs/measurement-quality.md#async-request-summary-api).
+  The summary separates queue time, overlapping worker time and end-to-end latency.
+- To limit overhead, [calibrate sampling](docs/measurement-quality.md#run-a-sampling-pilot)
+  on a repeatable workload before choosing a fixed interval. If no tested interval meets the
+  runtime, p99.9 and coverage requirements, the plan stays `INCONCLUSIVE`.
+- [Local development packages](packaging/README.md) support Conan, vcpkg and Homebrew.
+
 ## Benchmark overview
 
 Each row links to its workload and evidence. The six-tool studies and the later
@@ -142,9 +153,37 @@ Cyclemeter-only runs used separate sessions. Rankings apply to the stated compar
 | QuickSort median latency | Lowest observed median of six counter tools on both CPUs, 505.81 µs on AMD and 646.28 µs on Intel. Google Benchmark had lower cycle dispersion on AMD and perf stat on Intel. | [10000 integers](docs/benchmarks/quicksort/README.md) |
 | Detection of +0.01% | 17/36 exact replays detected, 19 INCONCLUSIVE. Adding one step on hardware yielded 18/36 detections. | [Adaptive controls](docs/benchmarks/tuning/windows.csv) |
 | RDPMC overhead | Empty blocks with four events measured 176.93 ns on AMD and 263.99 ns on Intel. Two events measured 122.68 ns and 165.90 ns respectively. | [Paired reads](docs/benchmarks/execution-variance/paired-reads/README.md) · [Earlier controls](docs/benchmarks/tuning/empty.csv) |
-| Runtime sampling | Randomized per-region intervals and optional bounded, deferred publication. Measure whole-tick tails alongside average cost. | [Sampling protocol](#deferred-recording-in-a-hot-loop) |
+| Runtime sampling | Per-region intervals, optional deferred publication and a pilot for runtime, tail and coverage limits. | [Sampling protocol](#deferred-recording-in-a-hot-loop) |
 | LLVM instrumentation | An optional compiler pass inserts region hooks. The benchmark includes a manual control and an uninstrumented baseline. | [Compiler results](docs/benchmarks/compiler-instrumentation/README.md) |
 | Statistical reliability | The CLI checks A/A before A/B, accounts for planned checks and retains INCONCLUSIVE when the evidence is insufficient. | [Decision rules](docs/measurement-guide.md#decide-whether-a-change-is-real) |
+
+### How much does the clock cost?
+
+In six 18-second sessions per mode, returning **cycles and instructions without timing**
+cost **70.21 ns on AMD** and **128.59 ns on Intel** per empty call. The same raw leaf
+with timing cost 114.42 ns and 163.61 ns. Omitting latency saved 38.63% and 21.40%.
+These paths return raw values directly. The usual named region still compensates
+measurement cost and publishes statistics.
+
+![Cost per empty call in six modes on AMD and Intel](docs/benchmarks/leaf-study/overhead.png)
+
+[Individual-call tails, 15 workloads and incomplete samples](docs/benchmarks/leaf-study/README.md)
+· [Measurement modes and usage](docs/measurement-quality.md)
+
+### Can we detect a 0.01% change?
+
+In a separate repeat of the mirrored A/B experiment, we scaled the recorded B cycles
+by exactly ±0.01%. **AMD memory resolved both directions in 6/6 sessions.** Intel
+branching resolved a slowdown in 0/6 and a speedup in 1/6. On hardware, adding one
+step per 10000 left the whole-loop result `INCONCLUSIVE` in all six sessions on both
+CPUs. The extra step changes the amount of work by 0.01%. Its cost in cycles can vary.
+
+![Detections in six sessions for exact replays, extra work and recurring bursts](docs/benchmarks/leaf-study/sensitivity.png)
+
+A recurring slowdown was visible at its known position in 6/6 sessions on each host.
+The whole-loop test detected it in 6/6 on AMD and 0/6 on Intel.
+[Control results and interval widths](docs/benchmarks/leaf-study/README.md#sensitivity-controls)
+· [A/A and A/B ranges for 15 workloads](docs/benchmarks/leaf-study/ranges.png)
 
 ### How stable are four-counter measurements?
 
@@ -818,6 +857,16 @@ Each command must write one Cyclemeter JSON report to stdout.
 ./install/bin/cyclemeter report earlier/summary.json comparison/summary.json --output history.html
 ```
 
+To inspect one instrumented application or combine saved comparisons, use a new output
+path for each command. The snapshot includes percentiles through p99.99, the worst sample
+and available event ratios. Short tail populations are flagged.
+
+```sh
+./install/bin/cyclemeter run --output report.json ./application --json
+./install/bin/cyclemeter analyze report.json --html snapshot.html
+./install/bin/cyclemeter dashboard comparison --output dashboard.html
+```
+
 The doctor runs a small counter probe and reports the actual backend and the number of
 valid cycle and instruction samples. On Linux it also reports the selected CPU and
 visible sibling utilization, interrupt deltas and endpoint frequency changes. Noise warnings
@@ -841,7 +890,12 @@ paired changes from a common distribution. CPU affinity alone cannot ensure thes
 An A/A cycle row includes `detection_floor_pp`, a planning estimate of the excess above
 the decision boundary for 80% empirical sign-test power at this pair count. A null value
 means the estimate is unavailable. The estimate never overrides the verdict.
-Fully covered pairs of branch or cache events enable miss-rate diagnostics.
+The report also separates the achieved interval radius from the requested precision and
+shows the uniform slowdown and speedup that would move this A/A interval past zero.
+Fully covered pairs of events enable IPC and branch or cache miss-rate diagnostics.
+The optional [`--max-p999-increase` guard](docs/measurement-quality.md#precision-and-tail-decisions)
+checks both accepted and all observed latency. Each tail requires at least 10000 exact,
+single-operation observations in each process.
 [Assumptions and examples](docs/measurement-guide.md#what-the-estimated-detection-floor-means)
 
 The CLI keeps all raw reports in `aa/` and `ab/`, along with `summary.json` and a
@@ -992,7 +1046,8 @@ Zero observations means migration data is unavailable. A thread that returns to 
 between reads can go undetected. Virtual CPU IDs cannot show host thread movement.
 
 The JSON report carries the same data. New fields extend schema version 2. Rebuild applications
-against the matching library when updating the C++ headers.
+against the matching library when updating the C++ headers. This abbreviated example
+omits the newer `p50` (median), `p95`, `p999` (p99.9) and `p9999` (p99.99) fields.
 
 ```json
 {

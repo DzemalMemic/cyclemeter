@@ -9,7 +9,7 @@ Start with the unit, the population and the measurement source. A row saying “
 | Which code and how much work? | `name`, `operations_per_sample` and the actual call sites |
 | Which readings were possible? | `environment`, `worker_counters`, event lists and scopes |
 | Which calls contributed? | `skipped_executions`, `discarded_samples`, `counter_eligible_samples`, then each metric's `samples` |
-| How were the values summarized? | `percentiles_exact`, median, mean, p90, p99, MAD and interval |
+| How were the values summarized? | `percentiles_exact`, median, mean, p90, p95, p99, p99.9, p99.99, MAD and interval |
 | Can I compare this with a different build? | Diagnostics, equivalent inputs, settings and an independent [A/A control](measurement-guide.md#decide-whether-a-change-is-real) |
 
 ## Walk through a real file
@@ -144,6 +144,11 @@ For example, unchanged instructions with higher cycles and more branch misses is
 - **Missing fields.** Inspect `samples` before using a number. Empty distributions can serialize numeric zeros. JSON uses `null` for unavailable MAD, outlier counts and median intervals, and for nonfinite floating-point output. The C++ summary uses flags and sample counts to indicate availability.
 
 ## Reproduce the statistics
+
+In schema 2, `p50` aliases `median` in JSON. The additional fields `p95`, `p999` and `p9999` use
+the same units and rank rule as `p99`. Old files can lack these fields. The raw API can report a
+tail equal to the maximum on small populations. [Snapshot analysis](measurement-quality.md) flags short
+tails and the optional paired latency guard requires exact single-operation evidence.
 
 For six illustrative sorted cycle counts `[10, 11, 12, 14, 15, 98]`, the mean is `160 / 6 ≈ 26.67`. Exact percentiles take the value at one-based rank `ceil(p × n)`. The median is the third value, 12. Both p90 and p99 are 98. Six observations give little detail about a tail.
 

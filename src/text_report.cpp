@@ -115,7 +115,10 @@ void write_distribution(std::ostream& out, const std::string& label, const Distr
     line.field("min", grouped(summary.minimum))
         .field("median", grouped(summary.median))
         .field("p90", grouped(summary.p90))
+        .field("p95", grouped(summary.p95))
         .field("p99", grouped(summary.p99))
+        .field("p99.9", grouped(summary.p999))
+        .field("p99.99", grouped(summary.p9999))
         .field("max", grouped(summary.maximum))
         .field("mean", grouped(summary.mean, 1));
     if (summary.percentiles_exact)

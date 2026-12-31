@@ -90,7 +90,9 @@ std::string to_json(const DistributionSummary& summary)
 {
     return "{\"samples\": " + std::to_string(summary.samples) + ", \"minimum\": " + number(summary.minimum) +
            ", \"mean\": " + number(summary.mean) + ", \"median\": " + number(summary.median) +
-           ", \"p90\": " + number(summary.p90) + ", \"p99\": " + number(summary.p99) +
+           ", \"p50\": " + number(summary.median) + ", \"p90\": " + number(summary.p90) +
+           ", \"p95\": " + number(summary.p95) + ", \"p99\": " + number(summary.p99) +
+           ", \"p999\": " + number(summary.p999) + ", \"p9999\": " + number(summary.p9999) +
            ", \"maximum\": " + number(summary.maximum) +
            ", \"mad\": " + (summary.percentiles_exact ? number(summary.mad) : "null") +
            ", \"outliers\": " + (summary.percentiles_exact ? std::to_string(summary.outliers) : "null") +

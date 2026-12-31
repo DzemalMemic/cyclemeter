@@ -13,3 +13,7 @@ if(CYCLEMETER_BUILD_LLVM_PASS AND NOT CYCLEMETER_DISABLE)
     cyclemeter_enable_compiler_instrumentation(cyclemeter_compiler_example)
     cyclemeter_enable_warnings(cyclemeter_compiler_example)
 endif()
+
+add_executable(cyclemeter_sampling_pilot sampling_pilot.cpp)
+target_link_libraries(cyclemeter_sampling_pilot PRIVATE cyclemeter::cyclemeter)
+cyclemeter_enable_warnings(cyclemeter_sampling_pilot)

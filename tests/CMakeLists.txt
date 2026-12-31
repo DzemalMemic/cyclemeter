@@ -6,6 +6,7 @@ include(GoogleTest)
 add_executable(cyclemeter_tests
     fork_test.cpp
     histogram_test.cpp
+    leaf_test.cpp
     measurement_test.cpp
     region_samples_test.cpp
     report_test.cpp
@@ -57,6 +58,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME precision_tools
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/precision_test.py)
+    add_test(NAME measurement_quality COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/quality_test.py)
     add_test(NAME measurement_cli
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/cli_test.py)
     add_test(NAME compare_reports

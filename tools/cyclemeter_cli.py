@@ -6,6 +6,7 @@ import datetime
 import html
 import json
 import math
+import os
 from pathlib import Path
 import shlex
 import statistics
@@ -19,6 +20,7 @@ if (HERE / "cyclemeter_tools").is_dir():
 
 from compare_reports import (classify_interval, load_report, measurement_settings, median_interval,
                              paired_changes, parse_arguments, unique_json_object)
+from sampling_plan import optimize
 from run_pairs import collect_pair, cpu_snapshot, host_info, noise_summary, resolve_cpu
 
 STAGES = (12, 24, 48, 96)
@@ -71,6 +73,66 @@ def detection_floor(values, comparisons):
     return boundary if boundary > 0 else None
 
 
+def directional_sensitivity(low, high):
+    """Uniform multiplicative shifts that put an observed A/A endpoint at zero."""
+    if not (math.isfinite(low) and math.isfinite(high) and -100 < low < 0 < high):
+        return None
+    return -100 * low / (100 + low), 100 * (high / (100 + high))
+
+
+def tail_value(region, field="latency_ns"):
+    """At least ten observations in the top 0.1%, per process, before pairing."""
+    distribution = region.get(field, {})
+    count = distribution.get("samples")
+    value = distribution.get("p999")
+    if (type(region.get("operations_per_sample")) is int and region["operations_per_sample"] == 1
+            and type(count) is int and count >= 10000
+            and distribution.get("percentiles_exact") is True
+            and type(value) in (int, float) and math.isfinite(value) and value > 0):
+        return value
+    return None
+
+
+def add_tail_changes(changes, observations):
+    """Reserve both comparisons even when one tail cannot support a verdict."""
+    missing = []
+    regions = sorted({name for name, metric in changes if metric == "cycles"})
+    for name in regions:
+        for metric in ("p999", "all_p999"):
+            values = [run.get(name, {}).get(metric) for run in observations]
+            if not values or None in values:
+                missing.append(f"{name} · {metric} INCONCLUSIVE. Need 10000 exact single-operation "
+                               "latencies and a positive p99.9 in every process.")
+                continue
+            shifts = [100 * ((b - a) / a) for a, b in zip(values[::2], values[1::2])]
+            if not all(map(math.isfinite, shifts)):
+                raise ValueError(f"invalid {metric} change")
+            changes[name, metric] = shifts
+    return missing
+
+
+def ipc(region):
+    events = region.get("events", {})
+    eligible = region.get("counter_eligible_samples")
+    if type(eligible) is not int or eligible <= 0:
+        return None
+    means = []
+    for key in ("instructions", "cycles"):
+        event = region.get("cycles", {}) if key == "cycles" else events.get(key, {})
+        value = event.get("mean")
+        if (type(event.get("samples")) is not int or event["samples"] != eligible
+                or type(value) not in (float, int) or not math.isfinite(value) or value < 0):
+            return None
+        means.append(value)
+    ratio = means[0] / means[1] if means[1] else None
+    return ratio if ratio is not None and math.isfinite(ratio) else None
+
+
+def observe_region(region):
+    return dict(miss_rates(region), ipc=ipc(region), p999=tail_value(region),
+                all_p999=tail_value(region, "all_latency_ns"))
+
+
 def miss_rates(region):
     """Only matched, fully covered event populations have meaningful ratios."""
     events = region.get("events", {})
@@ -94,6 +156,12 @@ def miss_rates(region):
 def miss_diagnostics(observations, regions):
     notes = []
     for name in sorted(regions):
+        ratios = [report.get(name, {}).get("ipc") for report in observations]
+        if ratios and None not in ratios:
+            delta = statistics.median(b - a for a, b in zip(ratios[::2], ratios[1::2]))
+            notes.append(f"{name} · IPC {statistics.median(ratios[::2]):.4g} to "
+                         f"{statistics.median(ratios[1::2]):.4g} (paired median {delta:+.4g}). "
+                         "Event shifts are diagnostic and do not adjust cycles.")
         for metric in ("branch_misses", "cache_misses"):
             rates = [report.get(name, {}).get(metric) for report in observations]
             if not rates or None in rates:
@@ -261,6 +329,7 @@ def compare_phase(options, settings, commands, calibration, expected_baseline=No
     pairs = []
     recorded = []
     diagnostics = []
+    missing = []
     observations = []
     noisy_runs = 0
     observed_runs = 0
@@ -275,7 +344,7 @@ def compare_phase(options, settings, commands, calibration, expected_baseline=No
                 pairs.append((paths["before"], paths["after"]))
                 for path in pairs[-1]:
                     report = load_report(path)
-                    observations.append({r["name"]: miss_rates(r) for r in report["regions"]})
+                    observations.append({r["name"]: observe_region(r) for r in report["regions"]})
                     noise = report.get("run", {}).get("noise", {})
                     if any(noise.get(key) is not None for key in ("smt_busy_percent", "frequency_change_percent")):
                         observed_runs += 1
@@ -290,18 +359,29 @@ def compare_phase(options, settings, commands, calibration, expected_baseline=No
             if problems:
                 status = 2
                 break
-            comparisons = len(stages) * len(changes)
+            tail_limit = getattr(options, "max_p999_increase", None)
+            missing = add_tail_changes(changes, observations) if tail_limit is not None else []
+            comparisons = len(stages) * (len(changes) + len(missing))
             if 2 ** size < 40 * comparisons:
                 recorded.append({"pairs": size, "status": 3})
                 continue
             for (region, metric), values in changes.items():
                 low, median, high = median_interval(values, comparisons)
-                limit = (options.max_cycles_increase if metric == "cycles" else options.max_instructions_increase)
+                limit = {"cycles": options.max_cycles_increase,
+                         "instructions": options.max_instructions_increase}.get(metric, tail_limit)
                 row = dict(region=region, metric=metric, low=low, median=median, high=high, limit=limit)
+                if metric == "cycles":
+                    radius = max(median - low, high - median)
+                    row["interval_radius_pp"] = radius if math.isfinite(radius) else None
                 if calibration and metric == "cycles":
+                    boundary = directional_sensitivity(low, high)
+                    row["slowdown_boundary_pct"] = boundary[0] if boundary else None
+                    row["speedup_boundary_pct"] = boundary[1] if boundary else None
                     row["detection_floor_pp"] = detection_floor(values, comparisons)
                 rows.append(row)
             status = verdict(rows, options.precision, calibration)
+            if missing and status == 0:
+                status = 3
             recorded.append({"pairs": size, "status": status})
             print(f"{phase}: {size} pairs · {LABELS[status]}", flush=True)
             if status != 3:
@@ -311,12 +391,22 @@ def compare_phase(options, settings, commands, calibration, expected_baseline=No
         rows = []
         problems = [str(error)]
     if rows and status != 2:
+        diagnostics.extend(missing)
         diagnostics.extend(miss_diagnostics(observations, {r["region"] for r in rows}))
     if observed_runs:
         diagnostics.append(f"SMT or frequency warning in {noisy_runs}/{observed_runs} observed runs "
                            f"({2 * len(pairs) - observed_runs} unavailable). No pairs filtered.")
     for row in rows:
+        if "interval_radius_pp" in row:
+            radius = row["interval_radius_pp"]
+            achieved = "unavailable" if radius is None else f"{radius:.5g} pp"
+            target = "unset" if options.precision is None else f"{options.precision:g} pp"
+            diagnostics.append(f"{row['region']} · cycle interval radius {achieved}, target {target}")
         if "detection_floor_pp" in row:
+            slow, fast = row["slowdown_boundary_pct"], row["speedup_boundary_pct"]
+            shifts = "unavailable" if slow is None else f"slowdown > {slow:.5g}%, speedup > {fast:.5g}%"
+            diagnostics.append(f"{row['region']} · uniform shift to exclude zero on this A/A interval "
+                               f"({shifts}). Replay only, no guarantee for new data.")
             floor = row["detection_floor_pp"]
             estimate = f"> {floor:.5g} pp" if floor is not None else "unavailable"
             diagnostics.append(f"{row['region']} · estimated detectable excess over the cycle limit "
@@ -379,6 +469,90 @@ def nonnegative_percent(value):
     return number
 
 
+def snapshot_rows(report):
+    """Render raw single-run values independently of any comparison verdict."""
+    if report.get("schema_version") != 2 or not report.get("regions"):
+        raise ValueError("expected a Cyclemeter schema 2 report with regions")
+    seen = set()
+    for region in report["regions"]:
+        name = region["name"]
+        if not isinstance(name, str) or not name or name in seen:
+            raise ValueError("expected a unique nonempty region name")
+        seen.add(name)
+        for metric in ("cycles", "latency_ns", "all_latency_ns"):
+            distribution = region.get(metric, {})
+            count = distribution.get("samples", 0)
+            if type(count) is not int or count < 0:
+                raise ValueError("invalid sample count")
+            if not count:
+                yield name, metric, "unavailable"
+                continue
+            parts = [f"n={count}", "exact" if distribution.get("percentiles_exact") is True else "histogram"]
+            for key, label, minimum in (("median", "p50", 1), ("p90", "p90", 1), ("p95", "p95", 1),
+                                        ("p99", "p99", 1), ("p999", "p99.9", 10000),
+                                        ("p9999", "p99.99", 100000), ("maximum", "worst", 1)):
+                value = distribution.get(key)
+                if value is None:
+                    text = "unavailable"
+                elif type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+                    raise ValueError(f"invalid {metric} {label}")
+                elif count < minimum:
+                    text = "INCONCLUSIVE"
+                else:
+                    text = f"{value:.7g}"
+                parts.append(f"{label}={text}")
+            yield name, metric, " · ".join(parts)
+        ratios = observe_region(region)
+        for key in ("ipc", "branch_misses", "cache_misses"):
+            value = ratios.get(key)
+            if value is not None:
+                yield name, key, f"{value:.6g}" + ("" if key == "ipc" else "%")
+        yield name, "collection", " · ".join(
+            f"{key}={region.get(key, 'unknown')}" for key in
+            ("operations_per_sample", "discarded_samples", "skipped_executions", "cpu_migrations"))
+
+
+def analyze(report, output):
+    rows = list(snapshot_rows(report))
+    for row in rows:
+        print(" · ".join(row))
+    if output:
+        with output.open("x", encoding="utf-8") as stream:
+            stream.write('<!doctype html><html lang="en"><meta charset="utf-8"><title>Cyclemeter</title>'
+                         '<style>body{font:16px system-ui;margin:3rem;color:#16344c}td,th{padding:.7rem;'
+                         'border-bottom:1px solid #ccd;text-align:left}</style><h1>Cyclemeter snapshot</h1>'
+                         '<p>Per sample. Check the batch size. Event rates require full counter coverage. '
+                         'A single snapshot cannot establish a regression.</p><table><tr><th>Region</th>'
+                         '<th>Metric</th><th>Observations</th></tr>')
+            for row in rows:
+                stream.write("<tr>" + "".join(f"<td>{html.escape(v)}</td>" for v in row) + "</tr>")
+            stream.write("</table></html>")
+    return 0
+
+
+def run_application(options):
+    if options.output.exists():
+        raise FileExistsError(options.output)
+    env = os.environ.copy()
+    interval = None
+    if options.plan:
+        plan = load_report(options.plan)
+        interval = plan.get("one_in")
+        if plan.get("status") != 0 or type(interval) is not int or not 1 <= interval <= 2**32 - 1:
+            raise ValueError("a successful sampling plan is required")
+        env["CYCLEMETER_PILOT_ONE_IN"] = str(interval)
+    result = subprocess.run(options.application, check=True, stdout=subprocess.PIPE,
+                            timeout=options.timeout, env=env)
+    report = json.loads(result.stdout, object_pairs_hook=unique_json_object)
+    if interval is not None and report["environment"].get("measure_one_in") != interval:
+        raise ValueError("application did not apply the sampling plan")
+    list(snapshot_rows(report))
+    encoded = json.dumps(report, allow_nan=False, indent=2)
+    with options.output.open("x", encoding="utf-8") as stream:
+        stream.write(encoded + "\n")
+    return analyze(report, None)
+
+
 # CLI dispatcher for cyclemeter that parses the chosen subcommand (doctor, compare, or report) and
 # translates expected exceptions into exit status 2.
 def main(arguments=None):
@@ -396,13 +570,50 @@ def main(arguments=None):
     comparison.add_argument("--output", type=Path, help="new directory for raw reports and results")
     comparison.add_argument("--max-cycles-increase", type=nonnegative_percent, default=5.0)
     comparison.add_argument("--max-instructions-increase", type=nonnegative_percent, default=1.0)
+    comparison.add_argument("--max-p999-increase", type=nonnegative_percent,
+                            help="also guard accepted and all-observed single-operation p99.9 latency")
     comparison.add_argument("--precision", type=nonnegative_percent, help="maximum cycle CI half-width in percentage points")
     comparison.add_argument("--region", action="append", default=[], help="compare only this region; repeat to add regions")
     history = commands.add_parser("report", help="combine saved summary JSON files in one HTML report")
     history.add_argument("summaries", nargs="+", type=Path)
     history.add_argument("--output", type=Path, required=True)
+    capture = commands.add_parser("run", help="save an instrumented command's Cyclemeter JSON stdout")
+    capture.add_argument("--plan", type=Path)
+    snapshot = commands.add_parser("analyze", help="inspect a raw schema 2 snapshot")
+    snapshot.add_argument("snapshot", type=Path)
+    snapshot.add_argument("--html", type=Path)
+    dashboard = commands.add_parser("dashboard", help="combine saved comparisons under a directory")
+    dashboard.add_argument("directory", type=Path)
+    dashboard.add_argument("--output", type=Path, default=Path("dashboard.html"))
+    pilot = commands.add_parser("optimize", help="run a cooperating sampling pilot repeatedly")
+    pilot.add_argument("--runtime-budget", type=nonnegative_percent, default=1.0)
+    pilot.add_argument("--tail-budget", type=nonnegative_percent, default=5.0)
+    pilot.add_argument("--coverage", type=nonnegative_percent, default=99.0)
+    pilot.add_argument("--minimum-valid", type=int, default=100)
+    pilot.add_argument("--rounds", type=int, default=4)
+    pilot.add_argument("--intervals", type=lambda text: [int(v) for v in text.split(",")],
+                       default=[1, 10, 100, 1000])
+    for command, filename in ((capture, "report.json"), (pilot, "sampling.json")):
+        command.add_argument("--timeout", type=int, default=300)
+        command.add_argument("--output", type=Path, default=Path(filename))
+        command.add_argument("application", nargs=argparse.REMAINDER)
     options = parser.parse_args(arguments)
     try:
+        if options.command in ("run", "optimize"):
+            if options.application[:1] == ["--"]:
+                options.application.pop(0)
+            if not options.application or options.timeout <= 0:
+                raise ValueError("provide an application and a positive timeout")
+            return run_application(options) if options.command == "run" else optimize(options)
+        if options.command == "analyze":
+            return analyze(load_report(options.snapshot), options.html)
+        if options.command == "dashboard":
+            options.summaries = sorted(options.directory.rglob("summary.json"))
+            options.summaries = [path for path in options.summaries
+                                 if not (path.parent.name == "aa" and (path.parent.parent / "summary.json").is_file()
+                                         and read_summary(path.parent.parent / "summary.json").get("phase") == "A/A")]
+            if not options.summaries:
+                raise ValueError("no comparison summaries found")
         if options.command == "compare":
             if options.timeout <= 0:
                 raise ValueError("process timeout must be positive")

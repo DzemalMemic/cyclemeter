@@ -2,6 +2,12 @@
 
 [Start here](measurement-guide.md) · [Report reference](report-reference.md) · [Short operations](short-operations.md)
 
+For a synchronous raw reading, [`measure_leaf`](measurement-quality.md#leaf-measurement-api) uses the
+calling worker's existing counter group. Counter-only modes skip both clock reads. Latency-only
+calls use the steady clock without initializing PMU state. The returned value belongs to the caller.
+[Async stages](measurement-quality.md#async-request-summary-api) combine finished local readings after
+synchronization. They introduce no global request map or shared publication lock.
+
 Follow the `parse_id` [example](measurement-guide.md#integrate-one-region) through the ordinary region API. The code has three separate lifetimes. The process owns region names and configuration, each measuring thread owns its counters and statistics, and one invocation owns its starting readings. Keeping these apart explains why two threads can share a region but cannot share a beginning and an end.
 
 ```text

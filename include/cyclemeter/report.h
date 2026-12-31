@@ -53,6 +53,10 @@ struct DistributionSummary
     /// Conservative 95% median interval for independent samples, available from six observations.
     double median_low = 0;
     double median_high = 0;
+    /// p50 is median. The upper tail can coincide with maximum on small populations.
+    double p95 = 0;
+    double p999 = 0;
+    double p9999 = 0;
 };
 
 /// Pair the event identifier with its measured range so clients can look up counts without relying on slot

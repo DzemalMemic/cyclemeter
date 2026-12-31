@@ -242,6 +242,32 @@ TEST(ReportTest, QualityChecksCoverageInterruptionsAndSpread)
     EXPECT_EQ(block.quality(), "incomplete");
 }
 
+TEST(ReportTest, ExactTailRanksIncludeSlowValuesAndPreserveUnits)
+{
+    detail::Distribution data(100000);
+    for (unsigned n = 1; n <= 100000; ++n)
+        data.record(n);
+    const auto stats = detail::summarize_distribution(data.tally, data.histogram, 0.5);
+    EXPECT_TRUE(stats.percentiles_exact);
+    EXPECT_EQ(stats.median, 25000);
+    EXPECT_EQ(stats.p95, 47500);
+    EXPECT_EQ(stats.p99, 49500);
+    EXPECT_EQ(stats.p999, 49950);
+    EXPECT_EQ(stats.p9999, 49995);
+    EXPECT_EQ(stats.maximum, 50000);
+    Report report;
+    report.regions.emplace_back().latency_ns = stats;
+    EXPECT_TRUE(contains(as_json(report), R"("p50": 25000)"));
+    EXPECT_TRUE(contains(as_json(report), R"("p9999": 49995)"));
+    data.record(200000);
+    const auto estimated = detail::summarize_distribution(data.tally, data.histogram, 0.5);
+    EXPECT_FALSE(estimated.percentiles_exact);
+    EXPECT_LE(estimated.p99, estimated.p999);
+    EXPECT_LE(estimated.p999, estimated.p9999);
+    EXPECT_LE(estimated.p9999, estimated.maximum);
+    EXPECT_EQ(estimated.maximum, 100000);
+}
+
 // With exact capacity the summariser reports the exact median, MAD, outlier count and bounds, and the
 // report includes the confidence interval and MAD in both JSON and text form.
 TEST(ReportTest, ExactSpreadPreservesSpikesAndScalesTheInterval)

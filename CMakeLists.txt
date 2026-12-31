@@ -36,12 +36,14 @@ else()
 endif()
 
 add_library(cyclemeter
+    src/async.cpp
     src/benchmark.cpp
     src/cyclemeter.cpp
     src/event_list.cpp
     src/event_name.cpp
     src/histogram.cpp
     src/json_report.cpp
+    src/leaf.cpp
     src/region_samples.cpp
     src/registry.cpp
     src/report.cpp
@@ -93,7 +95,7 @@ if(CYCLEMETER_INSTALL)
     cyclemeter_enable_warnings(cyclemeter-probe)
     install(TARGETS cyclemeter-probe RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
     install(PROGRAMS tools/cyclemeter_cli.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME cyclemeter)
-    install(FILES tools/run_pairs.py tools/compare_reports.py DESTINATION ${CMAKE_INSTALL_BINDIR}/cyclemeter_tools)
+    install(FILES tools/run_pairs.py tools/compare_reports.py tools/sampling_plan.py DESTINATION ${CMAKE_INSTALL_BINDIR}/cyclemeter_tools)
 
     install(TARGETS cyclemeter EXPORT cyclemeterTargets
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
