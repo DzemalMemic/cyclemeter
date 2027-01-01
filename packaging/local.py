@@ -7,7 +7,7 @@ import sys
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "0.1.7-dev"
+VERSION = "0.1.8-dev"
 
 
 def prepare(destination):

@@ -1,13 +1,13 @@
 # Local development packages
 
 Run these commands from the repository root. These recipes use the working copy, including
-changes to uncommitted source files. The package version `0.1.7-dev` identifies local builds.
+changes to uncommitted source files. The package version `0.1.8-dev` identifies local builds.
 None of these commands publishes to a registry. Use C++17 and CMake 3.16 or newer.
 
 ## Conan 2
 
 With a detected compiler profile, run `conan create packaging --no-remote`.
-Use `cyclemeter/0.1.7-dev` with CMakeDeps. Make sure your Conan settings include the installed
+Use `cyclemeter/0.1.8-dev` with CMakeDeps. Make sure your Conan settings include the installed
 compiler version. The recipe builds the static library, headers and command line tools.
 
 ## vcpkg overlay and Homebrew formula

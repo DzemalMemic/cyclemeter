@@ -9,7 +9,7 @@ from conan.tools.files import copy
 
 class Cyclemeter(ConanFile):
     name = "cyclemeter"
-    version = "0.1.7-dev"
+    version = "0.1.8-dev"
     license = "MIT"
     settings = "os", "arch", "compiler", "build_type"
     package_type = "static-library"
