@@ -3,6 +3,13 @@
 [How the estimators work](../short-operations.md) explains batch costs and adaptive A/A calibration.
 The [measurement guide](../measurement-guide.md) connects the experiments to the library and CLI.
 
+[Cycle stability and physical regressions](execution-variance/stage/stability/README.md)
+compares one and two extra iterations with exact ±0.01% cycle replays on
+Intel branching and AMD memory. It includes a paired check for
+changes in miss counts that could otherwise look like a slowdown.
+The [follow-up on five missed regressions](execution-variance/stage/stability/agreement/README.md)
+checks the revised rule on the original captures and six fresh sessions per CPU.
+
 [Measuring the last 64 steps](execution-variance/stage/README.md)
 compares whole-window and local cycle changes for steady, reversed and
 intermittent extra work on Intel branching and AMD memory.

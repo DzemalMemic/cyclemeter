@@ -8,12 +8,14 @@ from pathlib import Path
 import numpy as np
 
 from audit import read_session
+from compare_reports import median_interval
 from core_load import decide
 from estimate import evaluate, mask
-from experiment import summarize
+from experiment import FAMILY, summarize
 from intermittent import PHASES, centered, scores, uniform_replay
 from lag_estimate import PROFILES, lag_residuals, miss_correlation
 from residency_audit import PROFILE, SESSIONS, save
+from stability import stability_votes
 from stage_study import ALTERNATE_ARMS, ARMS, STEP_SWEEP
 from steady import odd_votes, signed_summary, steady_votes
 from walsh import critical_indices
@@ -179,6 +181,22 @@ def burst_votes(events, signs, work, arm):
     return result
 
 
+def corroborates_direction(primary, diagnostic, case):
+    """A magnitude disagreement can still leave a corroborated A/B direction."""
+    if case == 10000 or any(
+        result.get("low_pct") is None or result.get("high_pct") is None
+        for result in (primary, diagnostic)
+    ):
+        return False
+    left = max(primary["low_pct"], diagnostic["low_pct"])
+    right = min(primary["high_pct"], diagnostic["high_pct"])
+    if left >= right:
+        return False
+    if STEP_LABELS[case] == "minus1":
+        return primary["high_pct"] < 0 and diagnostic["high_pct"] < 0
+    return primary["low_pct"] > 0 and diagnostic["low_pct"] > 0
+
+
 def replay(
     work,
     mode,
@@ -191,7 +209,10 @@ def replay(
     alternate=False,
     odd_lags=False,
     bursts=False,
+    stability=False,
 ):
+    if stability and (not bursts or indices is None):
+        raise ValueError("stability requires the offset and signed-rank checks")
     full = np.stack([r[2] for r in records])
     signs = np.stack([r[3] for r in records])
     valid = mask(full)
@@ -240,6 +261,12 @@ def replay(
             )
     if retry_switches:
         metrics.update(recovery(valid, [r[-1] for r in records]))
+    if stability:
+        metrics.update(
+            stability_sd_pct=None,
+            stability_gap_low_pct=None,
+            stability_gap_high_pct=None,
+        )
     if len(votes):
         d, s = full[accepted], signs[accepted]
         np.testing.assert_allclose(
@@ -291,6 +318,24 @@ def replay(
             metrics["whole_branch_r"] = miss_correlation(d, s, votes, "branch")
             metrics["whole_cache_r"] = miss_correlation(d, s, votes, "memory")
         summaries["walsh"] = signed_summary(online, votes, indices, case)
+        if stability:
+            adjusted = (
+                stability_votes(d, s, work, mode.split("_")[-1]) if len(votes) else None
+            )
+            if len(votes) > 1:
+                metrics["stability_sd_pct"] = float(np.std(adjusted, ddof=1))
+            diagnostic = signed_summary(online, adjusted, indices, case)
+            if "low_pct" in online:
+                # The paired gap tests the median difference in log ratios.
+                # If it excludes zero, require support from unadjusted cycles.
+                gap = 100 * np.expm1(np.log1p(adjusted / 100) - np.log1p(votes / 100))
+                low, _, high = median_interval(gap, FAMILY)
+                metrics.update(stability_gap_low_pct=low, stability_gap_high_pct=high)
+                if not low <= 0 <= high and not corroborates_direction(
+                    online, diagnostic, case
+                ):
+                    diagnostic = signed_summary(online, None, indices, case)
+            summaries["stability"] = diagnostic
         # Strict alternation never puts opposite labels eight windows apart.
         if not mode.endswith("alternate"):
             blend = steady_votes(d, s, votes, work) if len(votes) else None
@@ -338,6 +383,7 @@ def analyze(
     alternate=False,
     odd_lags=False,
     bursts=False,
+    stability=False,
 ):
     raw = (folder / f"session-{n}.jsonl").read_bytes()
     stored = json.loads((folder / f"session-{n}.json").read_text())
@@ -374,6 +420,7 @@ def analyze(
             alternate=alternate,
             odd_lags=odd_lags,
             bursts=bursts,
+            stability=stability,
         )
         if retry_switches:
             # Leave the Intel schedule unchanged and its retry counts at zero.
@@ -414,7 +461,15 @@ def analyze(
                     arm in ("crossover", "alternate")
                     and label == "aa"
                     and name
-                    in ("whole", "walsh", "steady", "odd_sign", "odd_walsh", "balanced")
+                    in (
+                        "whole",
+                        "walsh",
+                        "steady",
+                        "odd_sign",
+                        "odd_walsh",
+                        "balanced",
+                        "stability",
+                    )
                 ):
                     for column, change in (
                         ("uniform_plus", 0.01),
@@ -458,7 +513,14 @@ def main():
         action="store_true",
         help="report each group offset modulo eight and their equal log-weight estimate",
     )
+    parser.add_argument(
+        "--stability",
+        action="store_true",
+        help="add the calibrated whole-loop diagnostic alongside the offset checks",
+    )
     args = parser.parse_args()
+    if args.stability and not args.bursts:
+        parser.error("--stability requires --bursts")
     if args.bursts and not args.odd_lags:
         parser.error("--bursts requires --odd-lags")
     if args.odd_lags and not (args.alternate and args.steady):
@@ -481,6 +543,7 @@ def main():
                     alternate=args.alternate,
                     odd_lags=args.odd_lags,
                     bursts=args.bursts,
+                    stability=args.stability,
                 )
             )
     save(args.output, rows)

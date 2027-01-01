@@ -293,6 +293,27 @@ respectively. One extra step in every window remained `INCONCLUSIVE`
 on both hosts. The optional `--bursts` audit leaves the primary
 verdict and slow-window checks intact.
 
+### Can lower noise reveal a real regression?
+
+In the [first six sessions per CPU](docs/benchmarks/execution-variance/stage/stability/README.md),
+an optional offline estimate reduced the spread of Intel branching results
+across processes by **28.7%** with alternating A/B windows. It resolved
+an exact **+0.01%** cycle increase in **5/6 replays**, up from 0/6.
+One real extra iteration added a median of six retired instructions, but its cycle
+effect stayed `INCONCLUSIVE` in every session on Intel and AMD.
+
+For two extra iterations under mirrored crossover, the diagnostic detected
+the change in **6/6 sessions on each CPU**. The primary test detected
+3/6 on Intel and 0/6 on AMD. The existing signed-rank test already
+reached 6/6 on Intel.
+
+The [follow-up study](docs/benchmarks/execution-variance/stage/stability/agreement/README.md)
+separates agreement on direction from agreement on size. The diagnostic
+identified **24/24 larger regressions**, up from **19/24** under the
+previous rule on the same captures. The primary test already caught all
+24. The change preserved every previously reported interval. In six
+fresh sessions per CPU, one extra iteration still gave `INCONCLUSIVE`.
+
 ### Can Cyclemeter resolve 0.01% when miss counts stay fixed?
 
 In [six pinned sessions per CPU](docs/benchmarks/execution-variance/miss-contrast/README.md),
